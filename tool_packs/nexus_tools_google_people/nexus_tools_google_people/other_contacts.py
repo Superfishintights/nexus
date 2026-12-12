@@ -83,10 +83,5 @@ def copy_other_contact_to_my_contacts(
     return request_people(
         f"{quote_resource_name(resource_name)}:copyOtherContactToMyContactsGroup",
         method="POST",
-        params=clean_params(
-            {
-                "sources": coerce_list(sources),
-            }
-        ),
-        payload={"copyMask": copy_mask, "readMask": read_mask},
+        payload=clean_params({"copyMask": copy_mask, "readMask": read_mask, "sources": coerce_list(sources)}),
     )

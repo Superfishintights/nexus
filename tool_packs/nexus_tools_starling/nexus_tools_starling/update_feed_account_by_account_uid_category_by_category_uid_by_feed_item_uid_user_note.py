@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Changes the user-specified note attached to a transaction",
+    description="Changes the user-specified note attached to a transaction. The JSON body requires userNote.",
     examples=[
         "load_tool(\"starling.update_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_user_note\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_user_note(account_uid: str, category_uid: str, feed_item_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/feed/account/{accountUid}/category/{categoryUid}/{feedItemUid}/user-note."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"feed/account/{account_uid}/category/{category_uid}/{feed_item_uid}/user-note", body=body, params=params)

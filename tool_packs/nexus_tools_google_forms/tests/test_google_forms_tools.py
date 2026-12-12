@@ -163,7 +163,7 @@ def test_publish_settings_accept_responses_payload(fake_client: FakeClient) -> N
     forms.set_publish_settings("form", accept_responses=False)
     assert fake_client.calls[-1]["path"] == "forms/form:setPublishSettings"
     assert fake_client.calls[-1]["payload"] == {
-        "publishState": {"isPublished": True, "isAcceptingResponses": False}
+        "publishSettings": {"publishState": {"isPublished": True, "isAcceptingResponses": False}}
     }
 
 

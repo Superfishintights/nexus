@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Create a new standing order",
+    description="Create a new standing order. The JSON body requires amount, externalIdentifier, reference, standingOrderRecurrence.",
     examples=[
         "load_tool(\"starling.update_payments_local_account_by_account_uid_category_by_category_uid_standing_orders\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_payments_local_account_by_account_uid_category_by_category_uid_standing_orders(account_uid: str, category_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/payments/local/account/{accountUid}/category/{categoryUid}/standing-orders."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"payments/local/account/{account_uid}/category/{category_uid}/standing-orders", body=body, params=params)

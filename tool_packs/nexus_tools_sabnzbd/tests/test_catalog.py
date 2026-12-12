@@ -25,6 +25,9 @@ def test_sabnzbd_catalog_discovers_representative_tools(monkeypatch) -> None:
 
     expected = {
         "sabnzbd.call",
+        "sabnzbd.create_backup",
+        "sabnzbd.purge_log_files",
+        "sabnzbd.cancel_post_processing",
         "sabnzbd.get_queue",
         "sabnzbd.add_url",
         "sabnzbd.get_history",
@@ -32,6 +35,9 @@ def test_sabnzbd_catalog_discovers_representative_tools(monkeypatch) -> None:
         "sabnzbd.get_config",
         "sabnzbd.shutdown",
     }
+    assert len(catalog) == 63
+    assert catalog["sabnzbd.call"].tool_class == "admin"
+    assert catalog["sabnzbd.purge_queue"].tool_class == "destructive"
     assert expected.issubset(catalog)
     for name in expected:
         assert catalog[name].description

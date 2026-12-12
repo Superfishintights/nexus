@@ -129,9 +129,10 @@ def get_file(
 )
 def create_folder(name: str, *, parent_id: Optional[str] = None, drive_id: Optional[str] = None) -> Dict[str, Any]:
     metadata: Dict[str, Any] = {"name": name, "mimeType": "application/vnd.google-apps.folder"}
-    if parent_id:
-        metadata["parents"] = [parent_id]
-    return _files().create(metadata=metadata, supportsAllDrives=True, driveId=drive_id)
+    parent = parent_id or drive_id
+    if parent:
+        metadata["parents"] = [parent]
+    return _files().create(metadata=metadata, supportsAllDrives=True)
 
 
 @register_tool(
@@ -316,7 +317,35 @@ def update_file_content(
     examples=['load_tool("google_drive.download_file")("1abc")'],
 )
 def download_file(file_id: str, *, acknowledge_abuse: Optional[bool] = None, revision_id: Optional[str] = None) -> Any:
-    return _files().download(file_id, acknowledgeAbuse=acknowledge_abuse, revisionId=revision_id)
+    return _files().download(file_id, revision_id=revision_id, acknowledgeAbuse=acknowledge_abuse)
+
+
+def _resource_key_headers(file_id: Optional[str], resource_key: Optional[str]) -> Optional[Dict[str, str]]:
+    if resource_key is None:
+        return None
+    if not file_id:
+        raise ValueError("file_id is required when supplying a Drive resource key")
+    return {"X-Goog-Drive-Resource-Keys": f"{file_id}/{resource_key}"}
+
+
+@register_tool(
+    namespace="google_drive", tool_class="write",
+    description="Start a long-running Drive download. Use the download URI in a completed result, or call get_operation with the returned name.",
+    examples=['load_tool("google_drive.start_file_download")("1abc")'],
+)
+def start_file_download(
+    file_id: str,
+    *,
+    mime_type: Optional[str] = None,
+    revision_id: Optional[str] = None,
+    resource_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    return get_client().request(
+        "POST",
+        f"files/{quote_segment(file_id)}/download",
+        params=compact_dict({"mimeType": mime_type, "revisionId": revision_id}),
+        headers=_resource_key_headers(file_id, resource_key),
+    )
 
 
 @register_tool(
@@ -463,6 +492,20 @@ def watch_changes(page_token: str, *, channel: Any, drive_id: Optional[str] = No
     return _changes().watch(page_token, channel=coerce_body(channel), driveId=drive_id, pageSize=page_size, supportsAllDrives=supports_all_drives)
 
 
+@register_tool(
+    namespace="google_drive", tool_class="write",
+    description="Register a webhook notification channel for changes to one Drive file.",
+    examples=['load_tool("google_drive.watch_file")("1abc", channel={"id":"x","type":"web_hook","address":"https://example.com"})'],
+)
+def watch_file(file_id: str, *, channel: Any, supports_all_drives: bool = True) -> Dict[str, Any]:
+    return _simple().request(
+        "POST",
+        f"files/{quote_segment(file_id)}/watch",
+        params={"supportsAllDrives": supports_all_drives},
+        body=coerce_body(channel),
+    )
+
+
 @register_tool(namespace="google_drive", tool_class="write", description="Stop a Drive watch notification channel.", examples=['load_tool("google_drive.stop_channel")(channel_id="id", resource_id="resource")'])
 def stop_channel(*, channel_id: str, resource_id: str, token: Optional[str] = None) -> Dict[str, Any]:
     return _simple().request("POST", "channels/stop", body=compact_dict({"id": channel_id, "resourceId": resource_id, "token": token}))
@@ -529,8 +572,15 @@ def get_app(app_id: str) -> Dict[str, Any]:
 
 
 @register_tool(namespace="google_drive", tool_class="read", description="Get a Drive long-running operation.", examples=['load_tool("google_drive.get_operation")("operations/name")'])
-def get_operation(name: str) -> Dict[str, Any]:
-    return _simple().request("GET", name.strip("/") if name.startswith("operations/") else f"operations/{quote_segment(name)}")
+def get_operation(
+    name: str, *, file_id: Optional[str] = None, resource_key: Optional[str] = None
+) -> Dict[str, Any]:
+    operation_id = name.strip("/").removeprefix("operations/")
+    return get_client().request(
+        "GET",
+        f"operations/{quote_segment(operation_id)}",
+        headers=_resource_key_headers(file_id, resource_key),
+    )
 
 
 @register_tool(namespace="google_drive", tool_class="read", description="List access proposals for a Drive file.", examples=['load_tool("google_drive.list_access_proposals")("1abc")'])
@@ -573,7 +623,7 @@ def decline_approval(file_id: str, approval_id: str, *, body: Optional[Any] = No
     return _simple().request("POST", f"files/{quote_segment(file_id)}/approvals/{quote_segment(approval_id)}:decline", body=coerce_body(body))
 
 
-@register_tool(namespace="google_drive", tool_class="write", description="Comment on a Drive approval request.", examples=['load_tool("google_drive.comment_approval")("1abc", "approval", body={"comment":"OK"})'])
+@register_tool(namespace="google_drive", tool_class="write", description="Comment on a Drive approval request.", examples=['load_tool("google_drive.comment_approval")("1abc", "approval", body={"message":"OK"})'])
 def comment_approval(file_id: str, approval_id: str, *, body: Any) -> Dict[str, Any]:
     return _simple().request("POST", f"files/{quote_segment(file_id)}/approvals/{quote_segment(approval_id)}:comment", body=coerce_body(body))
 

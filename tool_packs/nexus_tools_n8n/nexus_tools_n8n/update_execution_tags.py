@@ -21,4 +21,4 @@ def update_execution_tags(execution_id: int, tag_ids: List[str]) -> Dict[str, An
         Dictionary containing updated execution tags.
     """
     client = get_client()
-    return client._make_request(f"executions/{execution_id}/tags", method="PUT", data=tag_ids)
+    return client._make_request(f"executions/{execution_id}/tags", method="PUT", data=[{"id": tag_id} for tag_id in tag_ids])

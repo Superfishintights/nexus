@@ -3184,9 +3184,9 @@
       "revisionDigest": "sha256:b3e378e4678a0b581255ec171f943d107ede9221d85c56e96327c8b51f96e06f"
     },
     {
-      "description": "POST /api/v3/system/backup/restore/upload",
+      "description": "Restore a Sonarr backup. Supply the ZIP archive as base64 in body['backup_base64'].",
       "examples": [
-        "load_tool(\"sonarr.create_system_backup_restore_upload\")(...)"
+        "load_tool(\"sonarr.create_system_backup_restore_upload\")(body={\"backup_base64\": zip_base64})"
       ],
       "identityMapping": {
         "mappingVersion": "sonarr.identity-map/v1",
@@ -3257,7 +3257,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:df3c74278f0b54aa97eb7ff024add373ab56a7962d76910694cb5521d0ff8a3b"
+      "revisionDigest": "sha256:ae9b94e79fef336fb962fbbc460119cc0238529881aaf776dcb4a5bddebbc076"
     },
     {
       "description": "POST /api/v3/system/restart",
@@ -3595,7 +3595,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -3603,6 +3604,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -3645,7 +3647,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:42d0473935ad486536f0517e584c6495403e3a837b7722774c3ce646921cf130"
+      "revisionDigest": "sha256:e736ff4a3a0eb89dfa6348559d3c16accb6a74a4838a40f81829d35b2a56bfb3"
     },
     {
       "description": "DELETE /api/v3/blocklist/{id}",
@@ -3927,7 +3929,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -3935,6 +3938,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -3977,7 +3981,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:af08e24f7a9e705182ea3c2e69200d3dddf6b2c6bf871cc771f91fcc561581c8"
+      "revisionDigest": "sha256:985eda55a338288dfc839855d5115581546227da3f4bd2f85a5f94d64fcd3f16"
     },
     {
       "description": "DELETE /api/v3/customformat/{id}",
@@ -4173,7 +4177,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -4181,6 +4186,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -4223,7 +4229,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:0d00ddd8516c637eb52b889e9e1c91e58c45419415274ead1b3e530ed1c9e2e6"
+      "revisionDigest": "sha256:02481e976413e481d363f024a7623b007407865eaf9fdd2d3561133a5f78515c"
     },
     {
       "description": "DELETE /api/v3/downloadclient/{id}",
@@ -4312,9 +4318,9 @@
       "revisionDigest": "sha256:4e34791d9261465f967b050dbf48792fa4c835042a660559d5fff32994c7fdd8"
     },
     {
-      "description": "DELETE /api/v3/episodefile/bulk",
+      "description": "Delete selected episode files using a JSON body containing episodeFileIds. Legacy params containing episodeFileIds are supported.",
       "examples": [
-        "load_tool(\"sonarr.delete_episodefile_bulk\")(...)"
+        "load_tool(\"sonarr.delete_episodefile_bulk\")(body={\"episodeFileIds\": [123, 456]})"
       ],
       "identityMapping": {
         "mappingVersion": "sonarr.identity-map/v1",
@@ -4333,6 +4339,12 @@
                   "object",
                   "null"
                 ]
+              },
+              "body": {
+                "type": [
+                  "object",
+                  "null"
+                ]
               }
             }
           }
@@ -4341,6 +4353,12 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "params": {
                 "type": [
                   "object",
@@ -4383,7 +4401,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:2ae939de92a5d7255f43e32ab0cd29cbbfe685b4e9a230695bc5c15f23655aae"
+      "revisionDigest": "sha256:07c26bce51331fbed6d4e37c4c8e38c186cef0fa5a986bca32f09e895d6ff09e"
     },
     {
       "description": "DELETE /api/v3/episodefile/{id}",
@@ -4493,7 +4511,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -4501,6 +4520,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -4543,7 +4563,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:c6c4bdcf7efb2024472643eef4d4ec9e705916372ef83e38625164f2d3efcf40"
+      "revisionDigest": "sha256:faa5c5f160f3f499d9cb01ffc31f1e7d5c452b77dbb3c061f1dd5dfe83b9e79f"
     },
     {
       "description": "DELETE /api/v3/importlist/{id}",
@@ -4653,7 +4673,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -4661,6 +4682,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -4703,7 +4725,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:155916554664e7d128814568929a8135340e32bf6f7bc6d86e7dc3ea686047f0"
+      "revisionDigest": "sha256:0c8042b7f39aa667a33248f5ef044320f9a51b754e0701ca26082705a9365f55"
     },
     {
       "description": "DELETE /api/v3/importlistexclusion/{id}",
@@ -4813,7 +4835,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -4821,6 +4844,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -4863,7 +4887,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:d2c1bfc5b9ab33f399556c68b7ad278138fa97eda00be7956b6e4df86dac006e"
+      "revisionDigest": "sha256:1f7f63ad8abe1c66f83b184c2a55aad1d921295454bc09dc18b9c533ef013d28"
     },
     {
       "description": "DELETE /api/v3/indexer/{id}",
@@ -5231,7 +5255,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -5239,6 +5264,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -5281,7 +5307,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:d2640224a06139dd418fb7988280b2cff6b12c9f0b65224daf3985351914d615"
+      "revisionDigest": "sha256:e3f0c35b78e4315d28cf219d4c94406a4b353347288148141069121cca197537"
     },
     {
       "description": "DELETE /api/v3/queue/{id}",
@@ -5738,7 +5764,8 @@
                   "object",
                   "null"
                 ]
-              }
+              },
+              "body": {}
             }
           }
         },
@@ -5746,6 +5773,7 @@
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "body": {},
               "params": {
                 "type": [
                   "object",
@@ -5788,7 +5816,7 @@
           "apiPath": "/api/v3"
         }
       },
-      "revisionDigest": "sha256:a094c2e5e1c14bee1c90a0a5b42129ee0f7114fb2fa716c54a570488ac827796"
+      "revisionDigest": "sha256:52264d675181c200998898e7c08808f011a0615e857a7b969184abdd6ed1646f"
     },
     {
       "description": "DELETE /api/v3/system/backup/{id}",

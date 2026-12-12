@@ -188,6 +188,5 @@ def test_other_contact_copy_path_and_payload(monkeypatch: pytest.MonkeyPatch) ->
     assert calls[0] == {
         "path": "otherContacts/c123:copyOtherContactToMyContactsGroup",
         "method": "POST",
-        "params": {},
         "payload": {"copyMask": "names,emailAddresses", "readMask": "names"},
     }

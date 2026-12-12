@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Update a profile image if one already exists",
+    description="Update a profile image if one already exists. Supply content_base64 and content_type in body for binary uploads.",
     examples=[
         "load_tool(\"starling.update_account_holder_by_account_holder_uid_profile_image\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_account_holder_by_account_holder_uid_profile_image(account_holder_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/account-holder/{accountHolderUid}/profile-image."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"account-holder/{account_holder_uid}/profile-image", body=body, params=params)

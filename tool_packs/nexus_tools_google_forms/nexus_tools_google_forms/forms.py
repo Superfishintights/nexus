@@ -83,11 +83,16 @@ def set_publish_settings(
     settings: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     payload = dict(settings or {})
+    publishing = dict(payload.get("publishSettings", {}))
+    if "publishState" in payload:
+        publishing["publishState"] = payload.pop("publishState")
     if publish_state is not None:
-        payload["publishState"] = require_object(publish_state, "publish_state")
+        publishing["publishState"] = require_object(publish_state, "publish_state")
     elif accept_responses is not None:
-        payload["publishState"] = {"isPublished": True, "isAcceptingResponses": accept_responses}
-    if not payload:
+        publishing["publishState"] = {"isPublished": True, "isAcceptingResponses": accept_responses}
+    if publishing:
+        payload["publishSettings"] = publishing
+    if "publishSettings" not in payload:
         raise ValueError("Provide publish_state, accept_responses, or settings")
     return forms_request("POST", f"forms/{quote_path_segment(form_id)}:setPublishSettings", body=payload)
 

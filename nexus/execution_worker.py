@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import uuid
 from typing import Any, Mapping
 
@@ -60,7 +61,23 @@ def _raise_remote_tool_error(error: Mapping[str, Any]) -> None:
 
 
 class _HostToolInvoker:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+
     def __call__(self, tool_name: str, args: tuple[object, ...], kwargs: dict[str, object]) -> object:
+        # A snippet may use multiple threads. One request and its reply own
+        # the shared stream until the complete response has been consumed.
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Tool invocation after snippet exit")
+            return self._exchange(tool_name, args, kwargs)
+
+    def _exchange(self, tool_name: str, args: tuple[object, ...], kwargs: dict[str, object]) -> object:
         request_id = str(uuid.uuid4())
         _send_message(
             {
@@ -90,13 +107,17 @@ def _handle_start(payload: Mapping[str, Any]) -> dict[str, Any]:
     )
     policy = ToolPolicy.from_dict(payload.get("policy", {}))
     catalog = _catalog_from_payload(payload.get("catalog", []))
-    result = execute_user_code_in_process(
-        payload["code"],
-        limits=limits,
-        policy=policy,
-        catalog=catalog,
-        tool_invoker=_HostToolInvoker(),
-    )
+    invoke = _HostToolInvoker()
+    try:
+        result = execute_user_code_in_process(
+            payload["code"],
+            limits=limits,
+            policy=policy,
+            catalog=catalog,
+            tool_invoker=invoke,
+        )
+    finally:
+        invoke.close()
     return {
         "type": "result",
         "success": True,

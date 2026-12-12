@@ -34,6 +34,6 @@ The pack exposes the documented SABnzbd 5.0 API surface as `sabnzbd.*` tools:
 - History: listing, retry one/all, delete/archive, mark failed jobs completed.
 - Status: status/fullstatus, unblock servers, delete/retry one or all orphaned jobs.
 - Config and metadata: categories, scripts, server stats, get/set/delete config, config defaults, warnings, anonymized log, API/NZB key resets, certificate regeneration.
-- Maintenance and utilities: version, auth, shutdown, restart, restart with queue repair, pause/resume post-processing, RSS fetch, watched-folder scan, quota reset, translate, and raw `sabnzbd.call`.
+- Maintenance and utilities: configuration backup, old log purge, per-job post-processing cancellation, version, auth, shutdown, restart, restart with queue repair, pause/resume post-processing, RSS fetch, watched-folder scan, quota reset, translate, and raw `sabnzbd.call`.
 
 Destructive tools describe their impact in metadata and do not run during import.

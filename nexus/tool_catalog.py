@@ -11,15 +11,18 @@ tool discovery.
 from __future__ import annotations
 
 import ast
+from functools import lru_cache
 import importlib.util
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from .config import get_setting
 from .tool_policy import (
+    CLASS_ADMIN, CLASS_DESTRUCTIVE, CLASS_READ, CLASS_UTILITY, CLASS_WRITE,
     ToolPolicy,
     classify_tool_name,
     namespace_for_tool,
@@ -27,6 +30,7 @@ from .tool_policy import (
 
 
 TOOL_PACKAGES_ENV = "NEXUS_TOOL_PACKAGES"
+CATALOG_IMMUTABLE_ENV = "NEXUS_CATALOG_IMMUTABLE"
 NAMESPACE_METADATA_VARIABLE = "NEXUS_NAMESPACES"
 MAX_NAMESPACE_DESCRIPTION_LENGTH = 240
 DEFAULT_TOOL_PACKAGES: Tuple[str, ...] = ()
@@ -56,6 +60,8 @@ class ToolSpec:
     tool_class: str = "read"
     # If set, this ToolSpec name is an alias for the canonical tool name.
     alias_of: Optional[str] = None
+    # An inferred name is a discovery hint, not a grant to a limited caller.
+    class_inferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,8 @@ class ToolNamespace:
     tool_count: int
 
 
+_CATALOG_LOCK = RLock()
+_IMMUTABLE_PACKAGES: Optional[Tuple[str, ...]] = None
 _CATALOG: Optional[Dict[str, ToolSpec]] = None
 _CATALOG_PROBLEMS: Tuple[CatalogProblem, ...] = ()
 _NAMESPACE_METADATA: Dict[str, NamespaceMetadata] = {}
@@ -206,6 +214,7 @@ _SPECIFICITY_PENALTIES = {
 class _FileCacheEntry:
     fingerprint: Tuple[int, int]  # (mtime_ns, size)
     specs: Tuple[ToolSpec, ...]
+    problems: Tuple[CatalogProblem, ...]
 
 
 @dataclass(frozen=True)
@@ -234,20 +243,34 @@ def get_tool_package_names() -> Sequence[str]:
 
 
 def get_catalog(*, refresh: bool = False) -> Dict[str, ToolSpec]:
-    """Return the cached tool catalog, rebuilding if needed."""
+    """Reuse immutable image metadata, never caller-specific grants.
 
-    global _CATALOG
-    if refresh or _CATALOG is None:
-        _CATALOG = build_catalog()
-    return _CATALOG
+    Source checkouts keep incremental file refreshes by default. A production
+    image can opt out of per-call scans until restart or a package list change.
+    """
+
+    global _CATALOG, _IMMUTABLE_PACKAGES
+    with _CATALOG_LOCK:
+        immutable = (get_setting(CATALOG_IMMUTABLE_ENV) or "").strip().lower() in {
+            "1", "yes", "true", "on",
+        }
+        packages = tuple(get_tool_package_names()) if immutable else None
+        if (
+            _CATALOG is None
+            or packages != _IMMUTABLE_PACKAGES
+            or (refresh and not immutable)
+        ):
+            _CATALOG = build_catalog()
+            _IMMUTABLE_PACKAGES = packages
+        return _CATALOG
 
 
 def get_catalog_problems(*, refresh: bool = False) -> Tuple[CatalogProblem, ...]:
     """Return non-fatal problems seen during the most recent catalog build."""
 
-    if refresh or _CATALOG is None:
-        get_catalog(refresh=True)
-    return _CATALOG_PROBLEMS
+    with _CATALOG_LOCK:
+        get_catalog(refresh=refresh)
+        return _CATALOG_PROBLEMS
 
 
 def get_catalog_diagnostics(*, refresh: bool = False) -> Dict[str, List[str]]:
@@ -707,19 +730,21 @@ def scan_file(
     fingerprint = (getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)), st.st_size)
     cache_key = str(file_path)
     cached = _FILE_CACHE.get(cache_key)
-    if cached is not None and cached.fingerprint == fingerprint:
-        return list(cached.specs)
-
-    specs = list(
-        _scan_file_uncached(
+    if cached is None or cached.fingerprint != fingerprint:
+        local_problems: List[CatalogProblem] = []
+        specs = _scan_file_uncached(
             package_name,
             package_root,
             file_path,
-            problems=problems,
+            problems=local_problems,
         )
-    )
-    _FILE_CACHE[cache_key] = _FileCacheEntry(fingerprint=fingerprint, specs=tuple(specs))
-    return specs
+        cached = _FileCacheEntry(
+            fingerprint=fingerprint, specs=tuple(specs), problems=tuple(local_problems),
+        )
+        _FILE_CACHE[cache_key] = cached
+    if problems is not None:
+        problems.extend(cached.problems)
+    return list(cached.specs)
 
 
 def _scan_file_uncached(
@@ -779,6 +804,7 @@ def _scan_file_uncached(
                 signature=signature,
                 examples=examples,
                 tool_class=decorator_meta.tool_class or classify_tool_name(tool_name),
+                class_inferred=not decorator_meta.tool_class,
                 alias_of=None,
             )
             specs.append(canonical)
@@ -796,6 +822,7 @@ def _scan_file_uncached(
                         examples=canonical.examples,
                         tool_class=canonical.tool_class,
                         alias_of=tool_name,
+                        class_inferred=canonical.class_inferred,
                     )
                 )
 
@@ -956,15 +983,36 @@ def format_kwarg(arg: ast.arg, source: str) -> str:
     return text
 
 
+@lru_cache(maxsize=1)
+def _source_lines(source: str) -> list[bytes]:
+    # AST offsets count UTF-8 bytes. Do not split form feeds or Unicode line
+    # separators. read_text normalizes CRLF and CR in pack source to LF.
+    return source.encode("utf-8").split(b"\n")
+
+
+def _source_segment(source: str, node: ast.expr) -> str | None:
+    # Most annotations and defaults occupy a single line. Splitting the entire
+    # module for each argument dominates discovery in generated tool packs.
+    if (
+        getattr(node, "lineno", None) is not None
+        and node.lineno == node.end_lineno
+        and node.end_col_offset is not None
+        and "\r" not in source
+    ):
+        line = _source_lines(source)[node.lineno - 1]
+        return line[node.col_offset:node.end_col_offset].decode("utf-8")
+    return ast.get_source_segment(source, node)
+
+
 def annotation_text(node: Optional[ast.expr], source: str) -> str:
     if node is None:
         return ""
-    segment = ast.get_source_segment(source, node)
+    segment = _source_segment(source, node)
     return segment.strip() if segment else ""
 
 
 def default_source(node: ast.expr, source: str) -> str:
-    segment = ast.get_source_segment(source, node)
+    segment = _source_segment(source, node)
     if segment:
         return segment.strip()
     try:
@@ -1006,6 +1054,7 @@ def is_spec_allowed(
         canonical.name,
         namespace=namespace_for_tool(canonical.name),
         tool_class=canonical.tool_class,
+        class_inferred=canonical.class_inferred,
     )
 
 
@@ -1215,20 +1264,55 @@ def _matched_intents(query: str) -> List[Tuple[Set[str], Set[str], Set[str]]]:
     return [intent for intent in _QUERY_INTENTS if intent[0].issubset(token_set)]
 
 
-def search_specs(
+@dataclass(frozen=True)
+class SearchPage:
+    """One page of a ranked, policy-filtered tool search."""
+
+    specs: Tuple[ToolSpec, ...]
+    total_matches: int
+    offset: int
+    limit: int
+
+    @property
+    def has_more(self) -> bool:
+        return self.offset + len(self.specs) < self.total_matches
+
+    @property
+    def next_offset(self) -> Optional[int]:
+        return self.offset + len(self.specs) if self.has_more else None
+
+
+def search_specs_page(
     specs: Iterable[ToolSpec],
     query: str = "",
     *,
     limit: int = 20,
+    offset: int = 0,
     namespace: Optional[str] = None,
+    tool_class: Optional[str] = None,
     include_aliases: bool = False,
     policy: Optional[ToolPolicy] = None,
     catalog: Optional[Dict[str, ToolSpec]] = None,
-) -> List[ToolSpec]:
-    """Search an iterable of specs using the catalog's shared scoring rules."""
+) -> SearchPage:
+    """Search visible tools with exact filters and totals before pagination.
 
-    if limit <= 0:
-        return []
+    ``namespace=None`` searches every namespace; ``namespace=""`` selects
+    unnamespaced tools. Class filtering uses catalog metadata, not an execution
+    permission. Each call searches its supplied catalog snapshot.
+    """
+
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("limit must be a positive integer")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("offset must be a nonnegative integer")
+    if not isinstance(query, str):
+        raise ValueError("query must be a string")
+    if namespace is not None and not isinstance(namespace, str):
+        raise ValueError("namespace must be a string or None")
+    if tool_class is not None and tool_class not in (
+        CLASS_READ, CLASS_WRITE, CLASS_DESTRUCTIVE, CLASS_ADMIN, CLASS_UTILITY,
+    ):
+        raise ValueError("tool_class must be read, write, destructive, admin, utility, or None")
 
     spec_list = discoverable_specs(
         specs,
@@ -1236,34 +1320,121 @@ def search_specs(
         catalog=catalog,
         policy=policy,
     )
-    if namespace is not None:
-        exact_namespace = namespace.strip()
-        spec_list = [
-            spec
-            for spec in spec_list
-            if namespace_for_tool(spec.name) == exact_namespace
-        ]
-    if not query:
-        return sorted(spec_list, key=lambda spec: spec.name)[:limit]
+    spec_list = [
+        spec for spec in spec_list
+        if (namespace is None or namespace_for_tool(spec.name) == namespace)
+        and (tool_class is None or spec.tool_class == tool_class)
+    ]
 
     q = query.strip().lower()
-    scored: List[Tuple[int, ToolSpec]] = []
-    for spec in spec_list:
-        score = score_spec(spec, q)
-        if score > 0:
-            scored.append((score, spec))
+    if not q:
+        matches = sorted(spec_list, key=lambda spec: spec.name)
+    else:
+        scored: List[Tuple[int, ToolSpec]] = []
+        for spec in spec_list:
+            score = score_spec(spec, q)
+            if score > 0:
+                scored.append((score, spec))
 
-    scored.sort(key=lambda item: (-item[0], item[1].name))
-    return [spec for _, spec in scored[:limit]]
+        scored.sort(key=lambda item: (-item[0], item[1].name))
+        matches = [spec for _, spec in scored]
+
+    return SearchPage(
+        specs=tuple(matches[offset:offset + limit]),
+        total_matches=len(matches),
+        offset=offset,
+        limit=limit,
+    )
+
+
+def namespace_counts(
+    specs: Iterable[ToolSpec],
+    *,
+    policy: Optional[ToolPolicy] = None,
+    catalog: Optional[Dict[str, ToolSpec]] = None,
+) -> List[Dict[str, object]]:
+    """Summarize namespaces using only canonical, discoverable, allowed tools."""
+
+    counts: Dict[str, Dict[str, int]] = {}
+    for spec in discoverable_specs(specs, policy=policy, catalog=catalog):
+        namespace = namespace_for_tool(spec.name)
+        classes = counts.setdefault(namespace, {})
+        classes[spec.tool_class] = classes.get(spec.tool_class, 0) + 1
+    return [
+        {
+            "namespace": namespace,
+            "toolCount": sum(classes.values()),
+            "classes": dict(sorted(classes.items())),
+        }
+        for namespace, classes in sorted(counts.items())
+    ]
+
+
+def search_catalog_page(
+    query: str = "",
+    *,
+    limit: int = 20,
+    offset: int = 0,
+    namespace: Optional[str] = None,
+    tool_class: Optional[str] = None,
+    include_aliases: bool = False,
+    policy: Optional[ToolPolicy] = None,
+) -> SearchPage:
+    """Refresh the catalog once and return one page of matching tools."""
+
+    catalog = get_catalog(refresh=True)
+    return search_specs_page(
+        catalog.values(),
+        query,
+        limit=limit,
+        offset=offset,
+        namespace=namespace,
+        tool_class=tool_class,
+        include_aliases=include_aliases,
+        policy=policy,
+        catalog=catalog,
+    )
+
+
+def search_specs(
+    specs: Iterable[ToolSpec],
+    query: str = "",
+    *,
+    limit: int = 20,
+    include_aliases: bool = False,
+    policy: Optional[ToolPolicy] = None,
+    catalog: Optional[Dict[str, ToolSpec]] = None,
+    offset: int = 0,
+    namespace: Optional[str] = None,
+    tool_class: Optional[str] = None,
+) -> List[ToolSpec]:
+    """Return search matches as a list, preserving the legacy empty-limit behavior."""
+
+    if isinstance(limit, int) and not isinstance(limit, bool) and limit <= 0:
+        return []
+
+    return list(search_specs_page(
+        specs,
+        query,
+        limit=limit,
+        offset=offset,
+        namespace=namespace,
+        tool_class=tool_class,
+        include_aliases=include_aliases,
+        policy=policy,
+        catalog=catalog,
+    ).specs)
 
 
 def search_catalog(
     query: str = "",
     *,
     limit: int = 20,
-    namespace: Optional[str] = None,
     include_aliases: bool = False,
     policy: Optional[ToolPolicy] = None,
+    offset: int = 0,
+    namespace: Optional[str] = None,
+    tool_class: Optional[str] = None,
 ) -> List[ToolSpec]:
     """Search the catalog and return best matches.
 
@@ -1277,7 +1448,9 @@ def search_catalog(
         catalog.values(),
         query,
         limit=limit,
+        offset=offset,
         namespace=namespace,
+        tool_class=tool_class,
         include_aliases=include_aliases,
         policy=policy,
         catalog=catalog,
@@ -1426,6 +1599,7 @@ def spec_to_dict(
     if detail_level == "full":
         base["description"] = spec.description
         base["examples"] = list(spec.examples)
+        base["classInferred"] = spec.class_inferred
 
     return base
 
@@ -1456,3 +1630,5 @@ __all__ = [
     "spec_to_dict",
     "TOOL_PACKAGES_ENV",
 ]
+
+__all__ += ["SearchPage", "search_specs_page", "namespace_counts", "search_catalog_page"]

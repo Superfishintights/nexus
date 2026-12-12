@@ -18,6 +18,7 @@ from .client import get_client
         "tautulli.call('get_activity')",
         "tautulli.call('get_history', {'length': 5})",
     ],
+    tool_class="admin",
 )
 def tautulli_call(cmd: str, params: Optional[Dict[str, Any]] = None) -> Any:
     """Call a raw Tautulli API command.

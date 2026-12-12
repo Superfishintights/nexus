@@ -1,0 +1,175 @@
+"""Direct calls and bounded, read-only batches against a single catalog snapshot."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextvars import copy_context
+from threading import BoundedSemaphore
+from typing import Any
+
+from . import runner, tool_policy
+from .tool_catalog import ToolSpec, resolve_tool_request
+from .tool_policy import ToolPolicy
+
+MAX_CALLS = 8
+MAX_INPUT_BYTES = 256 * 1024
+# Share the worker budget across requests, including independent HTTP clients.
+# Bound admitted groups too, since ThreadPoolExecutor itself has an unbounded queue.
+_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="nexus-dispatch")
+_CAPACITY = BoundedSemaphore(4)
+
+
+def _validate(call: dict, policy: ToolPolicy, catalog: dict[str, ToolSpec], batch: bool) -> str | None:
+    if not isinstance(call, dict) or call.keys() - {"name", "arguments", "fields"}:
+        return "Invalid call. Use name, arguments and optional fields."
+    name = call.get("name")
+    if not isinstance(name, str) or not name or len(name) > 512:
+        return "Invalid tool name"
+    arguments = call.get("arguments", {})
+    if not isinstance(arguments, dict) or not all(isinstance(k, str) for k in arguments):
+        return "arguments must be an object"
+    fields = call.get("fields")
+    if fields is not None and (
+        not isinstance(fields, list)
+        or not 1 <= len(fields) <= 64
+        or not all(isinstance(f, str) and 0 < len(f) <= 256 for f in fields)
+    ):
+        return "fields must contain 1 to 64 non-empty field names"
+    try:
+        spec = resolve_tool_request(
+            name, catalog=catalog, policy=policy,
+            allow_aliases=not batch and not policy.is_restricted,
+        )
+    except KeyError:
+        return "Unknown tool"
+    if batch and not tool_policy.is_batch_read(spec.name, spec):
+        return "Tool is not approved for batch reads"
+    return None
+
+
+def _project(value: Any, fields: list[str]) -> Any:
+    """Select exact keys only, never traverse paths or unrequested metadata."""
+    def select(row: dict) -> dict:
+        if not isinstance(row, dict):
+            raise ValueError("Expected object")
+        return {key: row[key] for key in fields if key in row}
+
+    if isinstance(value, list):
+        return [select(row) for row in value]
+    if isinstance(value, dict) and not any(key in value for key in fields):
+        # If this is a page, retain its row key and discard unrelated metadata.
+        rows = [k for k in ("records", "items", "rows", "results") if isinstance(value.get(k), list)]
+        if len(rows) == 1:
+            key = rows[0]
+            return {key: [select(row) for row in value[key]]}
+    return select(value)
+
+
+def _failure(name: str, error: str, outcome: str) -> dict:
+    return {"success": False, "name": name, "error": error, "outcome": outcome}
+
+
+def _invoke(
+    call: dict, policy: ToolPolicy, catalog: dict[str, ToolSpec], deadline: float,
+    batch: bool, max_result_chars: int,
+) -> dict:
+    name = call["name"]
+    if time.monotonic() >= deadline:
+        return _failure(name, "Deadline exceeded", "not_started")
+    try:
+        # Recheck batch membership after queueing. The runner checks the caller's
+        # policy and resolves the operation again before invoking the provider.
+        if batch and not tool_policy.is_batch_read(name, catalog[name]):
+            return _failure(name, "Tool is not approved for batch reads", "not_started")
+        value = runner.invoke_operation(
+            name, (), call.get("arguments", {}), policy=policy, catalog=catalog,
+            deadline_monotonic=deadline,
+        )
+    except KeyError:
+        return _failure(name, "Unknown tool", "not_started")
+    except runner.RunnerExecutionError as exc:
+        error = "Deadline exceeded" if exc.details.timed_out else "Tool execution failed"
+        return _failure(name, error, "unknown")
+    except Exception:
+        # Provider exceptions may contain request URLs, credentials or payloads.
+        return _failure(name, "Tool execution failed", "unknown")
+
+    if call.get("fields") is not None:
+        try:
+            value = _project(value, call["fields"])
+        except ValueError:
+            return _failure(name, "Cannot select fields from this result", "completed")
+    # Release oversized intermediate values here instead of retaining all of
+    # them until the slowest sibling finishes. Charge only projected data.
+    try:
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(encoded) > max_result_chars:
+            return _failure(name, "Result exceeds output limit", "completed")
+        encoded.encode("utf-8")
+    except (TypeError, ValueError, RecursionError):
+        return _failure(name, "Result is not valid JSON", "completed")
+    return {"success": True, "name": name, "result": value, "_size": len(encoded)}
+
+
+def dispatch(
+    calls: list[dict], *, policy: ToolPolicy, catalog: dict[str, ToolSpec], batch: bool,
+) -> dict:
+    """Validate the entire group before scheduling. Never retry a dispatched operation."""
+    if not isinstance(calls, list) or not 1 <= len(calls) <= (MAX_CALLS if batch else 1):
+        return {"success": False, "error": "Expected 1 to 8 calls", "outcome": "not_started"}
+    try:
+        encoded = json.dumps(calls, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(encoded.encode("utf-8")) > MAX_INPUT_BYTES:
+            return {"success": False, "error": "Request exceeds 256 KiB", "outcome": "not_started"}
+    except (TypeError, ValueError, RecursionError):
+        return {"success": False, "error": "Invalid JSON arguments", "outcome": "not_started"}
+
+    for index, call in enumerate(calls):
+        error = _validate(call, policy, catalog, batch)
+        if error:
+            response = {"success": False, "error": error, "outcome": "not_started"}
+            if batch:
+                response["index"] = index
+            elif isinstance(call, dict) and isinstance(call.get("name"), str):
+                response["name"] = call["name"][:512]
+            return response
+
+    limits = runner.RunnerLimits.from_env()
+    seconds = limits.timeout_seconds
+    deadline = time.monotonic() + (seconds if math.isfinite(seconds) else runner.RunnerLimits().timeout_seconds)
+    if not _CAPACITY.acquire(blocking=False):
+        return {"success": False, "error": "Dispatcher busy", "outcome": "not_started"}
+    try:
+        # FastMCP keeps request and principal identity in context variables.
+        jobs = [
+            _EXECUTOR.submit(
+                copy_context().run, _invoke, call, policy, catalog, deadline, batch,
+                limits.max_result_chars,
+            )
+            for call in calls
+        ]
+        wait(jobs, timeout=max(0.0, deadline - time.monotonic()))
+        # Allocate the shared result budget in caller order, independent of
+        # which provider happened to finish first.
+        budget = limits.max_result_chars
+        results = []
+        for call, job in zip(calls, jobs):
+            if not job.done():
+                outcome = "not_started" if job.cancel() else "unknown"
+                results.append(_failure(call["name"], "Deadline exceeded", outcome))
+                continue
+            row = job.result()
+            size = row.pop("_size", 0)
+            if size > budget:
+                row = _failure(call["name"], "Result exceeds output limit", "completed")
+            else:
+                budget -= size
+            results.append(row)
+    finally:
+        _CAPACITY.release()
+    if not batch:
+        return results[0]
+    return {"success": all(item["success"] for item in results), "results": results}

@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def create_author_by_id_loadimage(id: int, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/author/{id}/loadimage.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/LoadImageRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/author/{id}/loadimage.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/LoadImageRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post(f"author/{quote_path(id)}/loadimage", params=params, body=body)

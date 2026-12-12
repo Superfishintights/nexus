@@ -17,4 +17,4 @@ where = ["."]
 include = ["nexus_tools_sonarr*"]
 
 [tool.setuptools.package-data]
-nexus_tools_sonarr = ["phase5_connector/*.json", "phase5_connector/*.md"]
+nexus_tools_sonarr = ["v3.json", "phase5_connector/source.v1.json"]

@@ -134,11 +134,11 @@ def test_time_entry_project_timer_and_sparse_patch_preserve_fields(monkeypatch):
 
 
 def test_redaction_nested_settings_preserves_input_and_ordinary_data(monkeypatch):
-    payload = {'name': 'Jay', 'frontend_settings': {'theme': 'dark', 'password': 'private', 'nested': [{'ACCESS_TOKEN': 'private2', 'id': 7}]}}
+    payload = {'name': 'Alex', 'frontend_settings': {'theme': 'dark', 'password': 'private', 'nested': [{'ACCESS_TOKEN': 'private2', 'id': 7}]}}
     client = fake_client(monkeypatch, settings, payload)
     result = settings.update_general_settings(payload)
     assert json.loads(client._opener.requests[0].data) == payload
-    assert result == {'name': 'Jay', 'frontend_settings': {'theme': 'dark', 'password': '[redacted]', 'nested': [{'ACCESS_TOKEN': '[redacted]', 'id': 7}]}}
+    assert result == {'name': 'Alex', 'frontend_settings': {'theme': 'dark', 'password': '[redacted]', 'nested': [{'ACCESS_TOKEN': '[redacted]', 'id': 7}]}}
     assert payload['frontend_settings']['password'] == 'private'
 
 

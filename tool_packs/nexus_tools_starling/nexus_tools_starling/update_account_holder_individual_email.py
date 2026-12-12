@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Update an individual account holder's email address",
+    description="Update an individual account holder's email address. The JSON body requires email.",
     examples=[
         "load_tool(\"starling.update_account_holder_individual_email\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_account_holder_individual_email(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/account-holder/individual/email."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put('account-holder/individual/email', body=body, params=params)

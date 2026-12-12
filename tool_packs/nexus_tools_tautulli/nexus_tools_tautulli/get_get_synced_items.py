@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="tautulli",
-    description="Get a list of synced items on the PMS.",
+    description="Legacy Tautulli command, unavailable in v2.19.2. Get a list of synced items on the PMS.",
     examples=[
         "load_tool(\"tautulli.get_get_synced_items\")(...)",
     ],

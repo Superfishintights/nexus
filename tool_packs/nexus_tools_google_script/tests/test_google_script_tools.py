@@ -43,10 +43,32 @@ def test_run_function_requires_parameter_array(fake_client):
 
 
 def test_get_metrics_passes_filter(fake_client):
-    result = api.get_metrics("script/with space", metrics_filter="activeUsers", granularity="daily")
+    result = api.get_metrics(
+        "script/with space", metrics_filter="activeUsers", granularity="daily", deployment_id="deploy"
+    )
     assert result["path"] == "projects/script%2Fwith%20space/metrics"
-    assert result["params"]["metricsFilter"] == "activeUsers"
-    assert result["params"]["metricsGranularity"] == "daily"
+    assert result["params"] == {
+        "fields": "activeUsers", "metricsGranularity": "DAILY", "metricsFilter.deploymentId": "deploy"
+    }
+
+
+def test_process_list_passes_script_id_as_query(fake_client):
+    result = api.list_script_processes("project", page_token="next")
+    assert result["path"] == "processes:listScriptProcesses"
+    assert result["params"] == {"scriptId": "project", "pageSize": 50, "pageToken": "next"}
+
+
+def test_deployment_payloads(fake_client):
+    config = {"versionNumber": 2, "manifestFileName": "appsscript"}
+    assert api.create_deployment("project", version_number=2)["payload"] == config
+    assert api.update_deployment("project", "deployment", version_number=2)["payload"] == {"deploymentConfig": config}
+
+
+def test_get_version_reads_the_selected_project_version(fake_client):
+    result = api.get_version("project/with space", 3)
+    assert result["path"] == "projects/project%2Fwith%20space/versions/3"
+    assert result["method"] == "GET"
+    assert result["payload"] is None
 
 
 def test_all_tools_have_explicit_literal_tool_class():
@@ -96,6 +118,7 @@ def test_tool_classifications_are_security_accurate():
         "update_content": "write",
         "create_version": "write",
         "list_versions": "read",
+        "get_version": "read",
         "create_deployment": "write",
         "list_deployments": "read",
         "get_deployment": "read",

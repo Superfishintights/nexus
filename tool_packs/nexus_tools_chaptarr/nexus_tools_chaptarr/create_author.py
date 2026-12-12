@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="POST /api/v1/author. Query params: queueIfUnavailable boolean default true. Request body: AuthorResource.",
-    examples=["load_tool(\"chaptarr.create_author\")(params={'queueIfUnavailable': True}, body=...)"],
+    description="POST /api/v1/author. Query params: queueIfUnavailable boolean default true; mediaType string. Request body: AuthorResource.",
+    examples=["load_tool(\"chaptarr.create_author\")(params={'queueIfUnavailable': True, 'mediaType': 'value'}, body=...)"],
     aliases=[],
     tool_class='write',
 )
 def create_author(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/author.\nPass query parameters in params using their API spelling. queueIfUnavailable boolean default true.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/AuthorResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/author.\nPass query parameters in params using their API spelling. queueIfUnavailable boolean default true; mediaType string.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/AuthorResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('author', params=params, body=body)

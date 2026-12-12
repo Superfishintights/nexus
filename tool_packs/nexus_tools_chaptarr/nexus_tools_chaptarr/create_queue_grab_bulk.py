@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def create_queue_grab_bulk(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/queue/grab/bulk.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/QueueBulkResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/queue/grab/bulk.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/QueueBulkResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('queue/grab/bulk', params=params, body=body)

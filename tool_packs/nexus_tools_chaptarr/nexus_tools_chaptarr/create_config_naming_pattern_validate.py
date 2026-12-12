@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='admin',
 )
 def create_config_naming_pattern_validate(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/config/naming-pattern/validate.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/ValidateRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/config/naming-pattern/validate.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/ValidateRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('config/naming-pattern/validate', params=params, body=body)

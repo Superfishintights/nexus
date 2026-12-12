@@ -22,7 +22,7 @@ def version() -> str:
 
 @register_tool(
     namespace="nzbget",
-    description="Reload NZBGet after changed program options; this stops current activities and reinitializes the program.",
+    description="Shut down NZBGet and stop its active work.",
     examples=['load_tool("nzbget.shutdown")()'],
     aliases=[],
 )
@@ -33,9 +33,10 @@ def shutdown() -> bool:
 
 @register_tool(
     namespace="nzbget",
-    description="Shut down the NZBGet program; this is a destructive service-control action.",
+    description="Reload NZBGet configuration and reinitialize the running service.",
     examples=['load_tool("nzbget.reload")()'],
     aliases=[],
+    tool_class="admin",
 )
 def reload() -> bool:
     """RPC signature: bool reload()."""
@@ -47,6 +48,7 @@ def reload() -> bool:
     description="Call a raw NZBGet JSON-RPC method with positional params; use only for newly added server methods not wrapped by this pack.",
     examples=['load_tool("nzbget.call")("status")', 'load_tool("nzbget.call")("log", [0, 100])'],
     aliases=[],
+    tool_class="admin",
 )
 def call(method: str, params: list[Any] | None = None) -> Any:
     """Call any NZBGet JSON-RPC method using positional parameters."""

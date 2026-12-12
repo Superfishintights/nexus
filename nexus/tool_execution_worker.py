@@ -40,16 +40,26 @@ def _run(payload: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:
-    try:
-        payload = _read_request()
-        _write_response(_run(payload))
-    except Exception as exc:
-        details = RunnerErrorDetails(
-            error_type=type(exc).__name__,
-            message=str(exc),
-            traceback_text=traceback.format_exc(),
-        )
-        _write_response({"success": False, "error": details.to_dict()})
+    persistent = sys.argv[1:] == ["--persistent"]
+    while True:
+        payload = {}
+        try:
+            payload = _read_request()
+            response = _run(payload)
+        except Exception as exc:
+            if isinstance(exc, EOFError) and not payload and persistent:
+                return 0
+            details = RunnerErrorDetails(
+                error_type=type(exc).__name__,
+                message=str(exc),
+                traceback_text=traceback.format_exc(),
+            )
+            response = {"success": False, "error": details.to_dict()}
+        if persistent:
+            response["requestId"] = payload.get("requestId")
+        _write_response(response)
+        if not persistent or not response["success"]:
+            break
     return 0
 
 

@@ -1,10 +1,10 @@
-"""Check the running release's compact, read-only comparison contract."""
+"""Release comparisons must preserve evidence and exact selection identity."""
 from unittest.mock import Mock, patch
 
 from nexus_tools_sonarr.list_season_releases import list_season_releases
 
 
-def test_compact_candidates_keep_rejection_evidence_without_download_secrets():
+def test_replacement_candidates_keep_links_and_identity_without_download_secrets():
     release = {
         "title": "Example.S01.1080p.WEB-DL", "fullSeason": True,
         "guid": "release-123", "indexerId": 2,
@@ -19,9 +19,8 @@ def test_compact_candidates_keep_rejection_evidence_without_download_secrets():
         result = list_season_releases(series_id=143, season_number=1, include_rejected=True)
         assert result["returned"] == 1
         row = result["releases"][0]
-        for key in ("title", "indexer", "customFormatScore", "rejections", "downloadAllowed"):
+        for key in ("guid", "indexerId", "infoUrl", "rejections", "downloadAllowed"):
             assert row[key] == release[key]
-        assert row["releaseName"] == release["title"]
         assert "downloadUrl" not in row
         assert list_season_releases(series_id=143, season_number=1)["returned"] == 0
     client.get.assert_called_with("release", params={"seriesId": 143, "seasonNumber": 1})

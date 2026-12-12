@@ -10,7 +10,7 @@ import urllib.parse
 from collections.abc import Mapping
 from typing import Any
 
-from ..client import DEFAULT_USER_AGENT
+from ..client import DEFAULT_USER_AGENT, decode_response, encode_request, episode_file_selection
 from .source import EXPECTED_SOURCE_REVISION_DIGEST, load_source
 
 
@@ -54,8 +54,8 @@ class PersistentSonarrClient:
     def put(self, endpoint: str, body: Any = None, params: Any = None, *, api_path: str | None = None) -> Any:
         return self._request("PUT", endpoint, params=params, body=body, api_path=api_path)
 
-    def delete(self, endpoint: str, params: Any = None, *, api_path: str | None = None) -> Any:
-        return self._request("DELETE", endpoint, params=params, api_path=api_path)
+    def delete(self, endpoint: str, params: Any = None, *, body: Any = None, api_path: str | None = None) -> Any:
+        return self._request("DELETE", endpoint, params=params, body=body, api_path=api_path)
 
     def head(self, endpoint: str, params: Any = None, *, api_path: str | None = None) -> Any:
         return self._request("HEAD", endpoint, params=params, api_path=api_path)
@@ -100,13 +100,13 @@ class PersistentSonarrClient:
                     query.append((key, "true" if value is True else "false" if value is False else str(value)))
             if query:
                 path += "?" + urllib.parse.urlencode(query)
-        payload = None if body is None else json.dumps(body).encode("utf-8")
         headers = {
             "X-Api-Key": self.api_key,
             "Accept": "application/json",
             "Content-Type": "application/json",
             "User-Agent": DEFAULT_USER_AGENT,
         }
+        payload = encode_request(method, endpoint, body, headers)
         with self._lock:
             if self._connection is None:
                 self._connection = self._new_connection()
@@ -122,13 +122,7 @@ class PersistentSonarrClient:
             except Exception:
                 self._drop_connection()
                 raise
-        if not raw:
-            return None
-        text = raw.decode("utf-8")
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return text
+        return decode_response(raw, getattr(response, "headers", None))
 
 
 class SonarrConnectorAdapter:
@@ -228,14 +222,20 @@ class SonarrConnectorAdapter:
             if required not in arguments:
                 raise TypeError(f"missing required argument: {required}")
         transport = item["source"]["transport"]
-        path_values = {key: value for key, value in arguments.items() if key not in {"params", "body"}}
+        path_values = {
+            key: urllib.parse.quote(str(value), safe="")
+            for key, value in arguments.items() if key not in {"params", "body"}
+        }
         try:
             endpoint = transport["endpointTemplate"].format(**path_values)
         except KeyError as error:
             raise TypeError(f"missing required argument: {error.args[0]}") from None
         method = transport["method"].lower()
         kwargs: dict[str, Any] = {"params": arguments.get("params"), "api_path": transport["apiPath"]}
-        if method in {"post", "put"}:
+        if method == "delete" and endpoint == "episodefile/bulk":
+            query, payload = episode_file_selection(arguments.get("params"), arguments.get("body"))
+            kwargs.update(params=query or None, body=payload)
+        elif method in {"post", "put"} or (method == "delete" and "body" in arguments):
             kwargs["body"] = arguments.get("body")
         return getattr(client, method)(endpoint, **kwargs)
 
@@ -418,7 +418,8 @@ def _compact_release(release: Mapping[str, Any]) -> dict[str, Any]:
         "rejected": release.get("rejected"), "rejections": release.get("rejections") or [],
         "downloadAllowed": release.get("downloadAllowed"),
     }
-    for key in ("age", "ageHours", "ageMinutes", "seeders", "leechers", "protocol"):
+    for key in ("indexerId", "guid", "infoUrl", "age", "ageHours", "ageMinutes",
+                "seeders", "leechers", "protocol"):
         if release.get(key) is not None:
             result[key] = release[key]
     return result

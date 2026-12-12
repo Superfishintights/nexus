@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def create_series_add(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/series/add.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/AddSeriesRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/series/add.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/AddSeriesRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('series/add', params=params, body=body)

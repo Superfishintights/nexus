@@ -23,7 +23,7 @@ def get_health() -> Dict[str, Any]:
 @register_tool(
     namespace="portainer",
     name="get_system_status",
-    description="Get authenticated Portainer system status.",
+    description="Get Portainer system status.",
     examples=['load_tool("portainer.get_system_status")()'],
 )
 def get_system_status() -> Dict[str, Any]:
@@ -34,7 +34,7 @@ def get_system_status() -> Dict[str, Any]:
 @register_tool(
     namespace="portainer",
     name="get_system_version",
-    description="Get the Portainer server version.",
+    description="Check Portainer version and update availability.",
     examples=['load_tool("portainer.get_system_version")()'],
 )
 def get_system_version() -> Dict[str, Any]:

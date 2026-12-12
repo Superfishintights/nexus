@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def create_indexer_action_by_name(name: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/indexer/action/{name}.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/IndexerResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/indexer/action/{name}.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/IndexerResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post(f"indexer/action/{quote_path(name)}", params=params, body=body)

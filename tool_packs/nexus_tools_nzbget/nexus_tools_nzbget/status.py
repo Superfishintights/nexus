@@ -58,6 +58,7 @@ def log(id_from: int = 0, number_of_entries: int = 100) -> List[Dict[str, Any]]:
     description="Append an entry to NZBGet's server log file and screen log buffer.",
     examples=['load_tool("nzbget.writelog")("INFO", "Message from Nexus")'],
     aliases=[],
+    tool_class="write",
 )
 def writelog(kind: str, text: str) -> bool:
     """RPC signature: bool writelog(string Kind, string Text)."""
@@ -113,6 +114,7 @@ def servervolumes() -> List[Dict[str, Any]]:
     description="Reset NZBGet download volume statistics for one news server counter; this clears selected usage counters.",
     examples=['load_tool("nzbget.resetservervolume")(1, "total")'],
     aliases=[],
+    tool_class="destructive",
 )
 def resetservervolume(server_id: int, counter: str) -> bool:
     """RPC signature: bool resetservervolume(int ServerId, string Counter)."""

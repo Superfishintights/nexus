@@ -167,10 +167,69 @@ def torrent_reannounce(hashes: str) -> Any:
     ],
     tool_class="write",
 )
-def torrent_add(urls: Optional[str] = None, torrent_paths: Optional[Sequence[str]] = None, savepath: Optional[str] = None, category: Optional[str] = None, tags: Optional[str] = None, skip_checking: Optional[bool] = None, paused: Optional[bool] = None, root_folder: Optional[bool] = None, rename: Optional[str] = None, upLimit: Optional[int] = None, dlLimit: Optional[int] = None, ratioLimit: Optional[float] = None, seedingTimeLimit: Optional[int] = None, autoTMM: Optional[bool] = None, sequentialDownload: Optional[bool] = None, firstLastPiecePrio: Optional[bool] = None) -> Any:
-    """Add new torrents from URLs or local .torrent files. This creates torrent jobs in qBittorrent."""
+def torrent_add(
+    urls: Optional[str] = None,
+    torrent_paths: Optional[Sequence[str]] = None,
+    savepath: Optional[str] = None,
+    category: Optional[str] = None,
+    tags: Optional[str] = None,
+    skip_checking: Optional[bool] = None,
+    paused: Optional[bool] = None,
+    root_folder: Optional[bool] = None,
+    rename: Optional[str] = None,
+    upLimit: Optional[int] = None,
+    dlLimit: Optional[int] = None,
+    ratioLimit: Optional[float] = None,
+    seedingTimeLimit: Optional[int] = None,
+    autoTMM: Optional[bool] = None,
+    sequentialDownload: Optional[bool] = None,
+    firstLastPiecePrio: Optional[bool] = None,
+    *,
+    stopped: Optional[bool] = None,
+    contentLayout: Optional[str] = None,
+    downloadPath: Optional[str] = None,
+    useDownloadPath: Optional[bool] = None,
+    forced: Optional[bool] = None,
+    addToTopOfQueue: Optional[bool] = None,
+    inactiveSeedingTimeLimit: Optional[int] = None,
+    shareLimitAction: Optional[str] = None,
+    stopCondition: Optional[str] = None,
+    filePriorities: Optional[str] = None,
+) -> Any:
+    """Add torrents. paused and root_folder are aliases for stopped and contentLayout."""
+    if stopped is not None and paused is not None and stopped != paused:
+        raise ValueError("paused and stopped disagree")
+    if root_folder is not None:
+        layout = "Subfolder" if root_folder else "NoSubfolder"
+        if contentLayout is not None and contentLayout != layout:
+            raise ValueError("root_folder and contentLayout disagree")
+        contentLayout = layout
     client = get_client()
-    fields = {"urls": urls, "savepath": savepath, "category": category, "tags": tags, "skip_checking": skip_checking, "paused": paused, "root_folder": root_folder, "rename": rename, "upLimit": upLimit, "dlLimit": dlLimit, "ratioLimit": ratioLimit, "seedingTimeLimit": seedingTimeLimit, "autoTMM": autoTMM, "sequentialDownload": sequentialDownload, "firstLastPiecePrio": firstLastPiecePrio}
+    fields = {
+        "urls": urls,
+        "savepath": savepath,
+        "category": category,
+        "tags": tags,
+        "skip_checking": skip_checking,
+        "rename": rename,
+        "upLimit": upLimit,
+        "dlLimit": dlLimit,
+        "ratioLimit": ratioLimit,
+        "seedingTimeLimit": seedingTimeLimit,
+        "autoTMM": autoTMM,
+        "sequentialDownload": sequentialDownload,
+        "firstLastPiecePrio": firstLastPiecePrio,
+        "contentLayout": contentLayout,
+        "downloadPath": downloadPath,
+        "useDownloadPath": useDownloadPath,
+        "forced": forced,
+        "addToTopOfQueue": addToTopOfQueue,
+        "inactiveSeedingTimeLimit": inactiveSeedingTimeLimit,
+        "shareLimitAction": shareLimitAction,
+        "stopCondition": stopCondition,
+        "filePriorities": filePriorities,
+        "stopped": stopped if stopped is not None else paused,
+    }
     return client.post_multipart("torrents/add", fields=fields, files=torrent_paths or ())
 
 @register_tool(
@@ -197,7 +256,7 @@ def torrent_add_trackers(hash: str, urls: str) -> Any:
 def torrent_edit_tracker(hash: str, origUrl: str, newUrl: str) -> Any:
     """Edit a tracker URL on a torrent. This modifies the selected torrent tracker list."""
     client = get_client()
-    return client.post("torrents/editTracker", {"hash": hash, "origUrl": origUrl, "newUrl": newUrl})
+    return client.post("torrents/editTracker", {"hash": hash, "url": origUrl, "origUrl": origUrl, "newUrl": newUrl})
 
 @register_tool(
     namespace="qbittorrent",
@@ -323,10 +382,10 @@ def torrent_set_download_limit(hashes: str, limit: int) -> Any:
     ],
     tool_class="write",
 )
-def torrent_set_share_limits(hashes: str, ratioLimit: float, seedingTimeLimit: int, inactiveSeedingTimeLimit: int) -> Any:
+def torrent_set_share_limits(hashes: str, ratioLimit: float, seedingTimeLimit: int, inactiveSeedingTimeLimit: int, shareLimitAction: str = "Default") -> Any:
     """Set torrent share limits. This changes seeding ratio and time limits."""
     client = get_client()
-    return client.post("torrents/setShareLimits", {"hashes": hashes, "ratioLimit": ratioLimit, "seedingTimeLimit": seedingTimeLimit, "inactiveSeedingTimeLimit": inactiveSeedingTimeLimit})
+    return client.post("torrents/setShareLimits", {"hashes": hashes, "ratioLimit": ratioLimit, "seedingTimeLimit": seedingTimeLimit, "inactiveSeedingTimeLimit": inactiveSeedingTimeLimit, "shareLimitAction": shareLimitAction})
 
 @register_tool(
     namespace="qbittorrent",
@@ -597,3 +656,163 @@ def torrent_rename_folder(hash: str, oldPath: str, newPath: str) -> Any:
     """Rename a folder inside a torrent. This changes selected content paths."""
     client = get_client()
     return client.post("torrents/renameFolder", {"hash": hash, "oldPath": oldPath, "newPath": newPath})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Count the torrents in the session.",
+    examples=["qbittorrent.torrent_get_count()"],
+    tool_class="read",
+)
+def torrent_get_count() -> Any:
+    return get_client().get("torrents/count")
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Get availability counts for the pieces of one torrent.",
+    examples=["qbittorrent.torrent_get_piece_availability(...)"],
+    tool_class="read",
+)
+def torrent_get_piece_availability(hash: str) -> Any:
+    return get_client().get("torrents/pieceAvailability", {"hash": hash})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Add web seed URLs separated by a pipe character.",
+    examples=["qbittorrent.torrent_add_webseeds(...)"],
+    tool_class="write",
+)
+def torrent_add_webseeds(hash: str, urls: str) -> Any:
+    return get_client().post("torrents/addWebSeeds", {"hash": hash, "urls": urls})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Replace one web seed URL on a torrent.",
+    examples=["qbittorrent.torrent_edit_webseed(...)"],
+    tool_class="write",
+)
+def torrent_edit_webseed(hash: str, original_url: str, new_url: str) -> Any:
+    return get_client().post("torrents/editWebSeed", {"hash": hash, "origUrl": original_url, "newUrl": new_url})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Remove web seed URLs separated by a pipe character.",
+    examples=["qbittorrent.torrent_remove_webseeds(...)"],
+    tool_class="write",
+)
+def torrent_remove_webseeds(hash: str, urls: str) -> Any:
+    return get_client().post("torrents/removeWebSeeds", {"hash": hash, "urls": urls})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Replace tags on selected torrents. Pass comma-separated tags.",
+    examples=["qbittorrent.torrent_set_tags(...)"],
+    tool_class="write",
+)
+def torrent_set_tags(hashes: str, tags: str) -> Any:
+    return get_client().post("torrents/setTags", {"hashes": hashes, "tags": tags})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Set the comment on selected torrents.",
+    examples=["qbittorrent.torrent_set_comment(...)"],
+    tool_class="write",
+)
+def torrent_set_comment(hashes: str, comment: str) -> Any:
+    return get_client().post("torrents/setComment", {"hashes": hashes, "comment": comment})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Change the incomplete download path for pipe-separated torrent IDs.",
+    examples=["qbittorrent.torrent_set_download_path(...)"],
+    tool_class="write",
+)
+def torrent_set_download_path(ids: str, path: str) -> Any:
+    return get_client().post("torrents/setDownloadPath", {"id": ids, "path": path})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Change the save path for pipe-separated torrent IDs.",
+    examples=["qbittorrent.torrent_set_save_path(...)"],
+    tool_class="write",
+)
+def torrent_set_save_path(ids: str, path: str) -> Any:
+    return get_client().post("torrents/setSavePath", {"id": ids, "path": path})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Export a .torrent file as base64.",
+    examples=["qbittorrent.torrent_export(...)"],
+    tool_class="read",
+)
+def torrent_export(hash: str) -> Any:
+    return get_client().get("torrents/export", {"hash": hash})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Fetch torrent metadata for a URI or hash, optionally using an installed search plugin.",
+    examples=["qbittorrent.torrent_fetch_metadata(...)"],
+    tool_class="write",
+)
+def torrent_fetch_metadata(source: str, downloader: Optional[str] = None) -> Any:
+    return get_client().post("torrents/fetchMetadata", {"source": source, "downloader": downloader})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Return cached torrent metadata as a base64 .torrent file.",
+    examples=["qbittorrent.torrent_save_metadata(...)"],
+    tool_class="read",
+)
+def torrent_save_metadata(source: str) -> Any:
+    return get_client().get("torrents/saveMetadata", {"source": source})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Set the SSL certificate, private key and DH parameters for the specified torrent.",
+    examples=["qbittorrent.torrent_set_ssl_parameters(...)"],
+    tool_class="admin",
+)
+def torrent_set_ssl_parameters(hash: str, ssl_certificate: str, ssl_private_key: str, ssl_dh_params: str) -> Any:
+    return get_client().post("torrents/setSSLParameters", {
+        "hash": hash,
+        "ssl_certificate": ssl_certificate,
+        "ssl_private_key": ssl_private_key,
+        "ssl_dh_params": ssl_dh_params,
+    })
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Parse local .torrent files and cache their metadata on qBittorrent.",
+    examples=["qbittorrent.torrent_parse_metadata(['example.torrent'])"],
+    tool_class="write",
+)
+def torrent_parse_metadata(torrent_paths: Sequence[str]) -> Any:
+    return get_client().post_multipart("torrents/parseMetadata", files=torrent_paths)
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Get the torrent SSL certificate, DH parameters and private-key presence.",
+    examples=["qbittorrent.torrent_get_ssl_parameters('hash')"],
+    tool_class="admin",
+)
+def torrent_get_ssl_parameters(hash: str) -> Dict[str, Any]:
+    parameters = get_client().get("torrents/SSLParameters", {"hash": hash})
+    return {
+        "ssl_certificate": parameters["ssl_certificate"],
+        "ssl_dh_params": parameters["ssl_dh_params"],
+        "has_private_key": bool(parameters["ssl_private_key"]),
+    }

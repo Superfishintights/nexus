@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from nexus_tools_google_sheets.batch import BatchUpdateTools
+from nexus_tools_google_sheets.metadata import MetadataTools
 from nexus_tools_google_sheets.spreadsheets import SpreadsheetTools
 from nexus_tools_google_sheets.values import ValuesTools
 
@@ -78,6 +79,13 @@ def test_batch_get_values_uses_values_batch_get_endpoint() -> None:
     assert result["path"] == "spreadsheets/spreadsheet/values:batchGet"
     assert result["method"] == "GET"
     assert result["params"] == {"ranges": ["A!A1", "B!B2"]}
+
+
+def test_get_developer_metadata_reads_one_entry() -> None:
+    result = MetadataTools(FakeClient()).get_developer_metadata("spreadsheet/id", 42)
+    assert result["path"] == "spreadsheets/spreadsheet%2Fid/developerMetadata/42"
+    assert result["method"] == "GET"
+    assert result["payload"] is None
 
 
 def test_add_sheet_builds_batch_update_request() -> None:

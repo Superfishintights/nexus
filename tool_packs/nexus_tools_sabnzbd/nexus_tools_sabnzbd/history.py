@@ -102,6 +102,7 @@ def delete_history_items(
     name="mark_history_completed",
     description="Mark failed SABnzbd history items as completed; this removes associated incomplete download files.",
     examples=["sabnzbd.mark_history_completed(['SABnzbd_nzo_a', 'SABnzbd_nzo_b'])"],
+    tool_class="write",
 )
 def mark_history_completed(nzo_ids: str | Iterable[str]) -> Dict[str, Any]:
     data = get_client().call("history", {"name": "mark_as_completed", "value": csv(nzo_ids)})

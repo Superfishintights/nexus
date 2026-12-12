@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Submit a receipt for a feed item",
+    description="Submit a receipt for a feed item. The JSON body requires items, metadataSource, paymentMethods, receiptIdentifier, receiptMerchant, totalAmount.",
     examples=[
         "load_tool(\"starling.update_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_receipt\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_receipt(account_uid: str, category_uid: str, feed_item_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/feed/account/{accountUid}/category/{categoryUid}/{feedItemUid}/receipt."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"feed/account/{account_uid}/category/{category_uid}/{feed_item_uid}/receipt", body=body, params=params)

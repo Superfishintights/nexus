@@ -9,6 +9,17 @@ from nexus.tool_registry import register_tool
 from .client import get_client
 
 
+def _memory_source(
+    kind: str, title: str, uri: Optional[str], excerpt: Optional[str]
+) -> Dict[str, str]:
+    source = {"kind": kind, "title": title}
+    if uri is not None:
+        source["uri"] = uri
+    if excerpt is not None:
+        source["excerpt"] = excerpt
+    return source
+
+
 @register_tool(
     namespace="agent_memory",
     aliases=["health", "check_health"],
@@ -34,6 +45,7 @@ def get_ready() -> Dict[str, Any]:
 @register_tool(
     namespace="agent_memory",
     aliases=["add_memory", "store_memory", "save_memory", "memorize", "memorise"],
+    tool_class="write",
     description="Store a memory item in the agent-memory service.",
     examples=[
         'load_tool("agent_memory.remember")("Remember that the deploy host is hermes-agent")',
@@ -47,7 +59,9 @@ def remember(
     memory_type: str = "fact",
     source_kind: str = "manual",
     source_title: str = "Nexus",
-    importance: Optional[int] = None,
+    source_uri: Optional[str] = None,
+    source_excerpt: Optional[str] = None,
+    importance: Optional[float] = None,
     labels: Optional[List[str]] = None,
     metadata: Optional[Dict[str, Any]] = None,
     agent_id: Optional[str] = None,
@@ -57,10 +71,7 @@ def remember(
         "profile": client.resolve_profile(profile),
         "type": memory_type,
         "content": content,
-        "source": {
-            "kind": source_kind,
-            "title": source_title,
-        },
+        "source": _memory_source(source_kind, source_title, source_uri, source_excerpt),
     }
     if scope:
         body["scope"] = scope
@@ -135,6 +146,7 @@ def list_memories(
 @register_tool(
     namespace="agent_memory",
     aliases=["delete_memory", "remove_memory"],
+    tool_class="destructive",
     description="Forget a specific memory item by memory ID.",
     examples=[
         'load_tool("agent_memory.forget")("mem_123", reason="no longer relevant")',
@@ -160,6 +172,7 @@ def forget(
 @register_tool(
     namespace="agent_memory",
     aliases=["update_memory", "replace_memory"],
+    tool_class="write",
     description="Correct an existing memory by superseding it with a replacement value.",
     examples=[
         'load_tool("agent_memory.correct")("mem_123", "Updated deploy host is hermes-agent")',
@@ -174,7 +187,9 @@ def correct(
     replacement_scope: Optional[str] = None,
     replacement_source_kind: str = "manual",
     replacement_source_title: str = "Nexus",
-    replacement_importance: Optional[int] = None,
+    replacement_source_uri: Optional[str] = None,
+    replacement_source_excerpt: Optional[str] = None,
+    replacement_importance: Optional[float] = None,
     replacement_labels: Optional[List[str]] = None,
     replacement_metadata: Optional[Dict[str, Any]] = None,
     reason: Optional[str] = None,
@@ -184,10 +199,12 @@ def correct(
     replacement: Dict[str, Any] = {
         "type": replacement_type,
         "content": replacement_content,
-        "source": {
-            "kind": replacement_source_kind,
-            "title": replacement_source_title,
-        },
+        "source": _memory_source(
+            replacement_source_kind,
+            replacement_source_title,
+            replacement_source_uri,
+            replacement_source_excerpt,
+        ),
     }
     if replacement_scope:
         replacement["scope"] = replacement_scope
@@ -211,6 +228,7 @@ def correct(
 @register_tool(
     namespace="agent_memory",
     aliases=["ingest_memory", "ingest_notes", "store_document"],
+    tool_class="write",
     description="Ingest a larger block of content into the agent-memory service for worker-backed processing.",
     examples=[
         'load_tool("agent_memory.ingest")("deployment notes", content_type="text/plain")',
@@ -224,6 +242,8 @@ def ingest(
     scope: Optional[str] = None,
     source_kind: str = "manual",
     source_title: str = "Nexus",
+    source_uri: Optional[str] = None,
+    source_excerpt: Optional[str] = None,
     labels: Optional[List[str]] = None,
     metadata: Optional[Dict[str, Any]] = None,
     agent_id: Optional[str] = None,
@@ -233,10 +253,7 @@ def ingest(
         "profile": client.resolve_profile(profile),
         "content": content,
         "contentType": content_type,
-        "source": {
-            "kind": source_kind,
-            "title": source_title,
-        },
+        "source": _memory_source(source_kind, source_title, source_uri, source_excerpt),
     }
     if scope:
         body["scope"] = scope

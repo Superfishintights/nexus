@@ -50,6 +50,7 @@ def history(hidden: bool = False) -> List[Dict[str, Any]]:
         'load_tool("nzbget.append")(filename="", content="https://example.test/file.nzb")',
     ],
     aliases=[],
+    tool_class="write",
 )
 def append(
     filename: str,
@@ -88,6 +89,7 @@ def append(
     description="Edit NZBGet queue or history items; commands can pause, resume, move, delete, or change metadata for selected IDs.",
     examples=['load_tool("nzbget.editqueue")("GroupPause", "", [123])'],
     aliases=[],
+    tool_class="destructive",
 )
 def editqueue(command: str, param: str, ids: List[int]) -> bool:
     """RPC signature: bool editqueue(string Command, string Param, int[] IDs)."""
@@ -99,6 +101,7 @@ def editqueue(command: str, param: str, ids: List[int]) -> bool:
     description="Request a rescan of NZBGet's incoming NZB directory.",
     examples=['load_tool("nzbget.scan")()', 'load_tool("nzbget.scan")(sync_mode=True)'],
     aliases=[],
+    tool_class="write",
 )
 def scan(sync_mode: bool = False) -> bool:
     """RPC signature: bool scan(bool SyncMode)."""

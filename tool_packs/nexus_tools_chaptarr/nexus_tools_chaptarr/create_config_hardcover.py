@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='admin',
 )
 def create_config_hardcover(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/config/hardcover.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/HardcoverTokenRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/config/hardcover.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/HardcoverTokenRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('config/hardcover', params=params, body=body)

@@ -136,3 +136,13 @@ def search_update_plugins() -> Any:
     """Update installed search plugins. This triggers plugin update network activity."""
     client = get_client()
     return client.post("search/updatePlugins", {})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Add a torrent from a search result using its plugin.",
+    examples=["qbittorrent.search_download_torrent(...)"],
+    tool_class="write",
+)
+def search_download_torrent(torrent_url: str, plugin_name: str) -> Any:
+    return get_client().post("search/downloadTorrent", {"torrentUrl": torrent_url, "pluginName": plugin_name})

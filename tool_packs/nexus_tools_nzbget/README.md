@@ -26,6 +26,7 @@ parameters.
 - Program control: `version`, `shutdown`, `reload`
 - Queue and history: `listgroups`, `listfiles`, `history`, `append`,
   `editqueue`, `scan`
+- RSS feeds: `viewfeed`, `previewfeed`, `fetchfeed`
 - Status, logging, and statistics: `status`, `sysinfo`, `systemhealth`, `log`,
   `writelog`, `loadlog`, `logscript`, `logupdate`, `servervolumes`,
   `resetservervolume`

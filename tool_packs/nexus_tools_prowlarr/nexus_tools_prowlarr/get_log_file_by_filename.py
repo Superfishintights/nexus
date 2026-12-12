@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 from nexus.tool_registry import register_tool
 
@@ -22,4 +23,4 @@ from .client import get_client
 def get_log_file_by_filename(filename: str, params: Optional[Dict[str, Any]] = None) -> Any:
     """GET /api/v1/log/file/{filename}."""
     client = get_client()
-    return client.get(f"log/file/{filename}", params=params)
+    return client.get(f"log/file/{quote(filename, safe='')}", params=params)

@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-tools-messenger-archive"
+version = "0.1.0"
+description = "Read-only Nexus tools for messenger archive"
+requires-python = ">=3.11"
+dependencies = ["nexus-core>=0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nexus_tools_messenger_archive*"]

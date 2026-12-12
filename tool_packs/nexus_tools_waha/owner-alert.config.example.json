@@ -1,0 +1,10 @@
+{
+  "owner_chat_id": "447700900123@c.us",
+  "owner_sender_id": "447700900123@c.us",
+  "owner_account_id": "447700900123@c.us",
+  "shoresy_account_id": "447700900456@c.us",
+  "policy_version": "notification-review-v1",
+  "ledger_path": "/absolute/private/owner-alert-receipts.sqlite",
+  "intent_base_url": "http://127.0.0.1:8014",
+  "intent_token_file": "/absolute/private/owner-alert-intent-read.token"
+}

@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="tautulli",
-    description="Delete a synced item from a device.",
+    description="Legacy Tautulli command, unavailable in v2.19.2. Delete a synced item from a device.",
     examples=[
         "load_tool(\"tautulli.delete_delete_synced_item\")(...)",
     ],

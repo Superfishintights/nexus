@@ -71,12 +71,12 @@ def test_json_request_uses_bearer_header_and_strict_json(monkeypatch):
 def test_json_response_recursively_redacts_returned_credentials(monkeypatch):
     client = make_client()
     response = FakeResponse(
-        body=b'{"user":{"token":"other-user-token","password":"hash","name":"Jay"},"apiKey":"key"}'
+        body=b'{"user":{"token":"other-user-token","password":"hash","name":"Alex"},"apiKey":"key"}'
     )
     monkeypatch.setattr(client, "_connection", lambda: FakeConnection(response))
 
     assert client.get("users") == {
-        "user": {"token": "[REDACTED]", "password": "[REDACTED]", "name": "Jay"},
+        "user": {"token": "[REDACTED]", "password": "[REDACTED]", "name": "Alex"},
         "apiKey": "[REDACTED]",
     }
 

@@ -21,7 +21,7 @@ from string import Template
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = REPO_ROOT / "nexus_bundle.py"
 INCLUDE_SUFFIXES = {".py", ".toml"}
-EXCLUDED_PARTS = {"__pycache__", ".pytest_cache", "jira_nexus.egg-info"}
+EXCLUDED_PARTS = {"__pycache__", ".pytest_cache", "build", "dist", "jira_nexus.egg-info"}
 
 
 BUNDLE_TEMPLATE = Template(
@@ -185,7 +185,7 @@ def collect_files(root: Path) -> list[dict[str, str]]:
             continue
         if any(part in EXCLUDED_PARTS for part in file_path.relative_to(root).parts):
             continue
-        if file_path.suffix not in INCLUDE_SUFFIXES:
+        if file_path.suffix not in INCLUDE_SUFFIXES and normalized != "nexus/README.md":
             continue
         content = file_path.read_bytes()
         items.append(

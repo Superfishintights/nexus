@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Activates transaction round-up and adds remainder to savings goal",
+    description="Activates transaction round-up and adds remainder to savings goal. The JSON body requires roundUpGoalUid, roundUpMultiplier.",
     examples=[
         "load_tool(\"starling.update_feed_account_by_account_uid_round_up\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_feed_account_by_account_uid_round_up(account_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/feed/account/{accountUid}/round-up."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"feed/account/{account_uid}/round-up", body=body, params=params)

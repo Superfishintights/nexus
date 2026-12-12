@@ -119,4 +119,74 @@ def app_get_cookies() -> Any:
 def app_set_cookies(cookies: Sequence[Dict[str, Any]]) -> Any:
     """Set cookies used by qBittorrent when downloading torrent files. This replaces saved cookie data."""
     client = get_client()
-    return client.post_json_field("app/setCookies", "json", list(cookies))
+    return client.post_json_field("app/setCookies", "cookies", list(cookies))
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Get qBittorrent process statistics.",
+    examples=["qbittorrent.app_get_process_info()"],
+    tool_class="read",
+)
+def app_get_process_info() -> Any:
+    return get_client().get("app/processInfo")
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="List entries in an absolute directory on the qBittorrent host.",
+    examples=["qbittorrent.app_get_directory_content(...)"],
+    tool_class="admin",
+)
+def app_get_directory_content(dir_path: str, mode: str = "all", with_metadata: bool = False) -> Any:
+    return get_client().get("app/getDirectoryContent", {"dirPath": dir_path, "mode": mode, "withMetadata": with_metadata})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="List network interfaces available to qBittorrent.",
+    examples=["qbittorrent.app_get_network_interfaces()"],
+    tool_class="read",
+)
+def app_get_network_interfaces() -> Any:
+    return get_client().get("app/networkInterfaceList")
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="List addresses for a qBittorrent network interface.",
+    examples=["qbittorrent.app_get_network_interface_addresses(...)"],
+    tool_class="read",
+)
+def app_get_network_interface_addresses(iface: str) -> Any:
+    return get_client().get("app/networkInterfaceAddressList", {"iface": iface})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Send a test message to the configured notification email address.",
+    examples=["qbittorrent.app_send_test_email()"],
+    tool_class="write",
+)
+def app_send_test_email() -> Any:
+    return get_client().post("app/sendTestEmail")
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Replace the WebUI API key and return the new key. Existing API-key clients lose access.",
+    examples=["qbittorrent.app_rotate_api_key()"],
+    tool_class="admin",
+)
+def app_rotate_api_key() -> Any:
+    return get_client().post("app/rotateAPIKey")
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Revoke the WebUI API key. Existing API-key clients lose access.",
+    examples=["qbittorrent.app_delete_api_key()"],
+    tool_class="destructive",
+)
+def app_delete_api_key() -> Any:
+    return get_client().post("app/deleteAPIKey")

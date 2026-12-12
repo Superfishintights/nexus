@@ -32,6 +32,7 @@ EXPECTED_TOOL_CLASSES = {
     "delete_protected_range": "destructive",
     "delete_sheet": "destructive",
     "duplicate_sheet": "write",
+    "get_developer_metadata": "read",
     "get_spreadsheet": "read",
     "get_spreadsheet_by_data_filter": "read",
     "get_values": "read",

@@ -2,7 +2,7 @@
 
 Nexus is a Python MCP gateway with independently installable tool packs. The default branch contains the source used by the running Streamable HTTP service, including its authentication, file staging, tool discovery and execution workers.
 
-The gateway exposes `run_code`, `search_tools`, `get_tool` and `list_tool_namespaces`. Tool operations remain behind the gateway, so clients can discover the operations they need without loading the whole catalog.
+The [gateway guide](docs/gateway.md) covers direct calls, parallel reads, scoped Python, discovery and existing Python workflows. Tool operations remain behind the gateway, so clients can discover the operations they need without loading the whole catalog.
 
 ## Run with Docker
 
@@ -18,7 +18,7 @@ docker compose up -d
 
 Compose binds to localhost by default. Change the published address for your own network or reverse proxy. The MCP endpoint is `/mcp`; health checks use `/healthz`. A configured bearer token is required. Store credentials in the excluded `.env` file and `secrets/` directory, never in Git.
 
-The Docker image selects 30 active tool packs. Shared Google helpers and the retired Blackboard pack are available in the source tree; Blackboard is not enabled in the default runtime. See [the source snapshot](docs/running-source.md) for catalog counts and validation.
+The Docker image selects 37 active tool packs. Shared Google helpers and the retired Blackboard pack are available in the source tree; Blackboard is not enabled in the default runtime. The [October snapshot](docs/running-source.md) records the earlier baseline.
 
 ## Discover and call tools
 
@@ -33,14 +33,13 @@ Each tool pack under `tool_packs/` has its own package metadata and configuratio
 ## Local installation and checks
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -c requirements-runtime.txt './nexus[test]' ./tool_packs/nexus_tools_*
+python3.12 -m venv .venv
+.venv/bin/pip install -c requirements-runtime.txt './nexus[test,scoped]' ./tool_packs/nexus_tools_*
 .venv/bin/python -m nexus.selftest
-env -u NEXUS_TOOL_PACKAGES PYTHONPATH="$PWD" .venv/bin/python -m pytest nexus tool_packs --import-mode=importlib \
-  --ignore-glob='*/phase5_tests/*' --ignore-glob='*/nexus_tools_agent_blackboard/*'
+env -u NEXUS_TOOL_PACKAGES PYTHONPATH="$PWD" .venv/bin/python -m pytest nexus tool_packs --import-mode=importlib
 ```
 
-The supported offline suite excludes the retired Blackboard pack and historical Phase 5 connector tests. Those tests belong to separate unreleased work and can regenerate source manifests. Some optional integration tests require separately configured services. The runtime dependency constraints record the versions in the source service at synchronization time.
+Run offline tests with a clean environment. The image uses the locked Python 3.12 runtime dependencies.
 
 ## Private data
 

@@ -51,8 +51,8 @@ class FakeClient:
     def put(self, endpoint, body=None, params=None, *, api_path=None):  # noqa: ANN001
         return self._call("PUT", endpoint, params=params, body=body, api_path=api_path)
 
-    def delete(self, endpoint, params=None, *, api_path=None):  # noqa: ANN001
-        return self._call("DELETE", endpoint, params=params, api_path=api_path)
+    def delete(self, endpoint, params=None, *, body=None, api_path=None):  # noqa: ANN001
+        return self._call("DELETE", endpoint, params=params, body=body, api_path=api_path)
 
     def head(self, endpoint, params=None, *, api_path=None):  # noqa: ANN001
         return self._call("HEAD", endpoint, params=params, api_path=api_path)
@@ -248,6 +248,17 @@ def test_generated_rest_fixture_parity() -> None:
         ("POST", "series", None, {"title": "Firefly"}, "/api/v3"),
         ("POST", "command", None, {"name": "MissingEpisodeSearch"}, "/api/v3"),
     ]
+
+
+def test_encoded_paths_and_delete_selection() -> None:
+    connector, clients = make_connector()
+    connector.invoke("get_log_file_by_filename", {"filename": "log file?#.txt"}, CONTEXT)
+    assert clients[0].calls[-1][1] == "log/file/log%20file%3F%23.txt"
+    for key in ("params", "body"):
+        connector.invoke("delete_episodefile_bulk", {key: {"episodeFileIds": [2]}}, CONTEXT)
+        assert clients[0].calls[-1] == ("DELETE", "episodefile/bulk", None, {"episodeFileIds": [2]}, "/api/v3")
+    connector.invoke("delete_indexer_bulk", {"body": {"ids": [5]}}, CONTEXT)
+    assert clients[0].calls[-1][3] == {"ids": [5]}
 
 
 def test_compact_release_helper_fixture_parity() -> None:

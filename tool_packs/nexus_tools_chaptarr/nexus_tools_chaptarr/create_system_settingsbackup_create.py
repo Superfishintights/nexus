@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='admin',
 )
 def create_system_settingsbackup_create(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/system/settingsbackup/create.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/SettingsBackupCreateRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/system/settingsbackup/create.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/SettingsBackupCreateRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('system/settingsbackup/create', params=params, body=body)

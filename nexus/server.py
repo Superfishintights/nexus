@@ -1,19 +1,13 @@
 #!/usr/bin/env python3
-"""
-Nexus MCP Server
+"""Shared MCP gateway for discovery, direct operations and Python workflows."""
 
-A Model Context Protocol server that exposes a small, context-efficient surface:
-`run_code`, `search_tools`, `get_tool`, and `list_tool_namespaces`.
-
-The model writes Python code that imports and calls tool functions from any
-configured tool package.
-"""
-
+from importlib.metadata import PackageNotFoundError, version
+from importlib.util import find_spec
 import json
 import os
 import sys
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 os.environ.setdefault("FASTMCP_LOG_LEVEL", "ERROR")
 os.environ.setdefault("FASTMCP_CHECK_FOR_UPDATES", "off")
@@ -24,18 +18,15 @@ except ImportError:
     print("Error: fastmcp is required. Install with: pip install fastmcp", file=sys.stderr)
     sys.exit(1)
 
+from nexus.dispatch import dispatch
 from nexus.runner import run_user_code, RunnerExecutionError
+from nexus.lazy_tools import LazyTools
 from nexus.tool_catalog import (
-    ToolSpec,
     get_catalog,
     get_catalog_diagnostics,
     list_catalog_namespaces,
-    resolve_tool_request,
-    search_catalog,
-    spec_to_dict,
 )
 from nexus.tool_policy import get_active_tool_policy
-from nexus.tool_registry import get_tool as get_loaded_tool, is_tool_loaded
 
 mcp = FastMCP("Nexus MCP Server")
 
@@ -45,14 +36,16 @@ def _json_dumps(payload: Any) -> str:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
-@mcp.tool()
 def run_code(code: str) -> str:
     """
     Execute Python code that calls tool functions from configured Nexus tool packs.
 
     The code must set RESULT to the final value. Available tools can be discovered
-    via the search_tools/get_tool MCP endpoints or through the TOOLS global
-    (a lazy catalog) within the execution environment.
+    via search_tools/get_tool or through TOOLS in the execution environment.
+    TOOLS.namespaces() lists available services and counts. Use
+    TOOLS.search_page("messages", namespace="waha", tool_class="read")
+    for filtered discovery with totalMatches and nextOffset. Inspect the
+    contract with TOOLS.get_tool(name) before calling load_tool(name).
 
     Examples:
         # Discover tools and call one lazily.
@@ -95,55 +88,97 @@ def run_code(code: str) -> str:
         return _json_dumps(error_response)
 
 
-@mcp.tool()
+def _dispatch(calls: list[dict[str, Any]], *, batch: bool) -> str:
+    try:
+        policy = get_active_tool_policy()
+        catalog = get_catalog(refresh=True)
+    except Exception:
+        return _json_dumps({
+            "success": False, "error": "Gateway unavailable", "outcome": "not_started"
+        })
+    return _json_dumps(dispatch(calls, batch=batch, policy=policy, catalog=catalog))
+
+
+def invoke_tool(
+    name: str,
+    arguments: dict[str, Any] | None = None,
+    fields: list[str] | None = None,
+) -> str:
+    """Call one approved tool by name, without writing Python.
+
+    Check get_tool first. Pass keyword arguments as an object. Optional fields
+    select exact keys from an object, each row of a list or rows in a page.
+    This can change data. On failure, check outcome before taking further
+    action. Never repeat a write with an unknown or completed outcome.
+    """
+    return _dispatch([{
+        "name": name, "arguments": arguments if arguments is not None else {}, "fields": fields,
+    }], batch=False)
+
+
+def batch_read(calls: list[dict[str, Any]]) -> str:
+    """Run 1 to 8 independent reads, up to 4 at once, in input order.
+
+    Each call contains name (canonical), optional arguments (object) and
+    optional fields (list of keys to keep on each result or row). Only use
+    tools with batchRead=true in get_tool. Example call list:
+    [{"name":"sonarr.get_system_status","fields":["version"]}].
+    A rejected group runs no calls. Otherwise inspect each entry in results,
+    including when the top-level success flag is false.
+    """
+    return _dispatch(calls, batch=True)
+
+
 def search_tools(
     query: str = "",
     detail_level: str = "summary",
     limit: int = 20,
-    namespace: Optional[str] = None,
+    namespace: str | None = None,
+    tool_class: str | None = None,
+    offset: int = 0,
+    compact: bool = False,
 ) -> str:
     """Search for relevant tools without loading every definition.
 
     Args:
         query: Free-text search query. Empty means "list tools".
         detail_level: One of "name", "summary", "full".
-        limit: Maximum number of tools to return.
-        namespace: Optional exact canonical namespace filter.
+        limit: Positive maximum number of tools to return.
+        namespace: Exact service name, such as "waha". None searches all services.
+        tool_class: Exact class, such as read, write, destructive, admin or utility.
+        offset: Nonnegative offset. Use nextOffset to fetch the next page.
+        compact: Return names, classes and short descriptions. Inspect get_tool before use.
 
     Returns:
         JSON string containing matching tool metadata.
     """
 
     policy = get_active_tool_policy()
-    matches = search_catalog(
-        query,
-        limit=limit,
-        namespace=namespace,
-        policy=policy,
-    )
-    tools: List[Dict[str, Any]] = [
-        _tool_to_dict(spec, detail_level=detail_level) for spec in matches
-    ]
-
+    tools = LazyTools(get_catalog(refresh=True), policy=policy)
+    try:
+        page = tools.search_page(
+            query, limit=limit, detail_level=detail_level,
+            namespace=namespace.strip() if isinstance(namespace, str) else namespace,
+            tool_class=tool_class, offset=offset, compact=compact,
+        )
+    except (TypeError, ValueError) as exc:
+        return _json_dumps({
+            "success": False, "error": "Invalid discovery arguments", "details": str(exc)
+        })
     response = {
         "success": True,
-        "query": query,
-        "detailLevel": detail_level,
-        "totalMatches": len(matches),
-        "tools": tools,
+        **page,
+        "namespace": namespace,
         "policy": policy.to_dict(),
     }
-    if namespace is not None:
-        response["namespace"] = namespace
     diagnostics = get_catalog_diagnostics()
     if diagnostics["warnings"]:
         response["warnings"] = diagnostics["warnings"]
     return _json_dumps(response)
 
 
-@mcp.tool()
 def get_tool(name: str, detail_level: str = "full") -> str:
-    """Return metadata for a single tool by name.
+    """Return metadata for one tool. Full details include batchRead eligibility.
 
     Args:
         name: Registered canonical tool name (e.g., "jira.get_issue_status").
@@ -154,45 +189,18 @@ def get_tool(name: str, detail_level: str = "full") -> str:
     """
 
     policy = get_active_tool_policy()
-    catalog = get_catalog(refresh=True)
+    tools = LazyTools(get_catalog(refresh=True), policy=policy)
     try:
-        spec = resolve_tool_request(
-            name,
-            catalog=catalog,
-            policy=policy,
-            allow_aliases=not policy.is_restricted,
-        )
+        tool = tools.get_tool(name, detail_level=detail_level)
     except KeyError:
-        spec = None
-    if spec is not None:
-        response = {
-            "success": True,
-            "tool": _tool_to_dict(spec, detail_level=detail_level),
-            "policy": policy.to_dict(),
-        }
-        diagnostics = get_catalog_diagnostics()
-        if diagnostics["warnings"]:
-            response["warnings"] = diagnostics["warnings"]
-        return _json_dumps(response)
-
-    if not policy.is_restricted and is_tool_loaded(name):
-        info = get_loaded_tool(name)
-        response = {
-            "success": True,
-            "tool": _tool_info_to_dict(info, detail_level=detail_level),
-            "policy": policy.to_dict(),
-        }
-        return _json_dumps(response)
-
-    error_response = {
-        "success": False,
-        "error": "Unknown tool",
-        "name": name,
-    }
-    return _json_dumps(error_response)
+        return _json_dumps({"success": False, "error": "Unknown tool", "name": name})
+    response = {"success": True, "tool": tool, "policy": policy.to_dict()}
+    diagnostics = get_catalog_diagnostics()
+    if diagnostics["warnings"]:
+        response["warnings"] = diagnostics["warnings"]
+    return _json_dumps(response)
 
 
-@mcp.tool()
 def list_tool_namespaces() -> str:
     """List policy-visible canonical tool namespaces and their tool counts."""
 
@@ -223,38 +231,28 @@ def list_available_tools() -> str:
     return search_tools("", detail_level="name", limit=10_000)
 
 
-def _tool_to_dict(spec: ToolSpec, *, detail_level: str) -> Dict[str, Any]:
-    loaded = is_tool_loaded(spec.name)
-    tool_dict = spec_to_dict(spec, detail_level=detail_level, loaded=loaded)
-
-    if loaded and detail_level != "name":
-        info = get_loaded_tool(spec.name)
-        tool_dict["module"] = info.module
-        tool_dict["signature"] = info.signature
-        if detail_level == "summary":
-            tool_dict["description"] = info.description.splitlines()[0] if info.description else ""
-        else:
-            tool_dict["description"] = info.description
-            tool_dict["examples"] = list(info.examples)
-
-    return tool_dict
+# Keep Python entry points callable for existing gateway imports, including
+# on FastMCP 2, whose decorator replaces a function with a FunctionTool.
+for _handler in (
+    run_code, search_tools, get_tool, list_tool_namespaces,
+    invoke_tool, batch_read, list_available_tools,
+):
+    mcp.tool()(_handler)
 
 
-def _tool_info_to_dict(info, *, detail_level: str) -> Dict[str, Any]:
-    base: Dict[str, Any] = {"name": info.name, "module": info.module}
-    if detail_level == "name":
-        return base
-    base.update(
-        {
-            "description": info.description.splitlines()[0] if info.description else "",
-            "signature": info.signature,
-            "loaded": True,
-        }
-    )
-    if detail_level == "full":
-        base["description"] = info.description
-        base["examples"] = list(info.examples)
-    return base
+def _scoped_available() -> bool:
+    if find_spec("pydantic_monty") is None:
+        return False
+    try:
+        return version("fastmcp") == "4.2.8" and version("pydantic-monty") == "1.7.0"
+    except PackageNotFoundError:
+        return False
+
+
+if _scoped_available():
+    from nexus.scoped import run_scoped
+
+    mcp.tool()(run_scoped)
 
 
 def _startup_trace(message: str) -> None:

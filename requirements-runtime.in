@@ -1,0 +1,15 @@
+# Pinned transport and optional scoped execution. Keep the existing owner library set.
+fastmcp[code-mode]==4.2.8
+mcp==2.3.0
+pydantic-monty==1.7.0
+requests
+httpx==0.28.1
+httpx-sse
+uvicorn
+python-multipart
+authlib
+keyring
+beartype
+cachetools
+exceptiongroup
+rich-rst

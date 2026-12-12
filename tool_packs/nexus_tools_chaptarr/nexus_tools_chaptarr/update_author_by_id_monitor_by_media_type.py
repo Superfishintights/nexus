@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def update_author_by_id_monitor_by_media_type(id: int, media_type: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/author/{id}/monitor/{mediaType}.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/MonitoringResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/author/{id}/monitor/{mediaType}.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/MonitoringResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put(f"author/{quote_path(id)}/monitor/{quote_path(media_type)}", params=params, body=body)

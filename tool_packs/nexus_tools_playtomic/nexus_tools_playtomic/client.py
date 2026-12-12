@@ -1,9 +1,9 @@
 """Compatibility adapter using the deployed WhatsApp bot's website transport."""
 from __future__ import annotations
-import os
 from pathlib import Path
 from typing import Any
 import requests
+from nexus.config import get_setting
 from ._bot import client as bot
 from ._bot.config import PlaytomicConfig
 
@@ -12,7 +12,7 @@ NTFY_TOPIC_ENV = "PLAYTOMIC_NTFY_TOPIC"
 def _config() -> PlaytomicConfig:
     return PlaytomicConfig(
         transport="web",
-        venue_registry=os.getenv("PLAYTOMIC_VENUE_REGISTRY") or str(Path(__file__).with_name("venues.json")),
+        venue_registry=get_setting("PLAYTOMIC_VENUE_REGISTRY") or str(Path(__file__).with_name("venues.json")),
         timezone="Europe/London",
         http_retries=3,
         http_timeout_seconds=20,
@@ -30,8 +30,18 @@ def get_availability(day: str, *, tenant_ids: list[str] | None = None, start_tim
         if unknown:
             raise ValueError("Unknown configured Playtomic tenant IDs: " + ", ".join(sorted(unknown)))
     # Preserve the existing empty-list meaning: all configured clubs.
-    return bot.get_availability(day, tenant_ids=tenant_ids or None, start_time=start_time,
-                                end_time=end_time, min_duration=min_duration, include_open_match_links=include_open_match_links, config=cfg)
+    try:
+        return bot.get_availability(
+            day, tenant_ids=tenant_ids or None, start_time=start_time, end_time=end_time,
+            min_duration=min_duration, include_open_match_links=include_open_match_links, config=cfg,
+        )
+    except requests.HTTPError as exc:
+        if exc.response is None or exc.response.status_code != 403:
+            raise
+        raise bot.CapabilityUnavailableError(
+            "Playtomic refused this website availability request (HTTP 403). "
+            "Check the Playtomic app for court availability."
+        ) from exc
 
 def get_open_matches(*, start_date: str | None = None, end_date: str | None = None, start_time: str | None = None, end_time: str | None = None, tenant_ids: list[str] | None = None) -> list[dict[str, Any]]:
     return bot.get_open_matches(start_date=start_date, end_date=end_date,
@@ -79,7 +89,7 @@ def format_availability(results: list[dict[str, Any]]) -> str:
 
 
 def notify(message: str, *, title: str = "Padel") -> dict[str, Any]:
-    topic = os.getenv(NTFY_TOPIC_ENV, "").strip()
+    topic = (get_setting(NTFY_TOPIC_ENV) or "").strip()
     if not topic:
         raise ValueError("PLAYTOMIC_NTFY_TOPIC is required for notifications")
     r = requests.post(topic, data=message.encode(), headers={"Title": title}, timeout=15)

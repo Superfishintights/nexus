@@ -91,6 +91,16 @@ def list_versions(script_id: str, *, page_size: Optional[int] = 50, page_token: 
 
 @register_tool(
     namespace="google_script",
+    tool_class="read",
+    description="Get the metadata for a specific Apps Script project version.",
+    examples=["load_tool('google_script.get_version')('SCRIPT_ID', 3)"],
+)
+def get_version(script_id: str, version_number: int) -> dict:
+    return script_request("GET", f"projects/{quote_path_segment(script_id)}/versions/{int(version_number)}")
+
+
+@register_tool(
+    namespace="google_script",
     tool_class="write",
     description="Create an Apps Script deployment for a project version.",
     examples=["load_tool('google_script.create_deployment')('SCRIPT_ID', version_number=1)"],
@@ -111,7 +121,7 @@ def create_deployment(
     return script_request(
         "POST",
         f"projects/{quote_path_segment(script_id)}/deployments",
-        body={"deploymentConfig": config},
+        body=config,
     )
 
 
@@ -238,8 +248,8 @@ def list_processes(
 def list_script_processes(script_id: str, *, page_size: Optional[int] = 50, page_token: Optional[str] = None) -> dict:
     return script_request(
         "GET",
-        f"processes/{quote_path_segment(script_id)}",
-        params={"pageSize": page_size, "pageToken": page_token},
+        "processes:listScriptProcesses",
+        params={"scriptId": script_id, "pageSize": page_size, "pageToken": page_token},
     )
 
 
@@ -254,16 +264,21 @@ def get_metrics(
     *,
     metrics_filter: str = "executions",
     granularity: Optional[str] = None,
+    deployment_id: Optional[str] = None,
     start_time: Optional[str] = None,
     end_time: Optional[str] = None,
 ) -> dict:
+    if start_time is not None or end_time is not None:
+        raise ValueError("Google project metrics do not support time-range filters")
+    field = "totalExecutions" if metrics_filter == "executions" else metrics_filter
+    if field not in ("totalExecutions", "failedExecutions", "activeUsers"):
+        raise ValueError("Choose executions, totalExecutions, failedExecutions, or activeUsers")
     return script_request(
         "GET",
         f"projects/{quote_path_segment(script_id)}/metrics",
         params={
-            "metricsFilter": metrics_filter,
-            "metricsGranularity": granularity,
-            "startTime": start_time,
-            "endTime": end_time,
+            "fields": field,
+            "metricsGranularity": (granularity or "DAILY").upper(),
+            "metricsFilter.deploymentId": deployment_id,
         },
     )

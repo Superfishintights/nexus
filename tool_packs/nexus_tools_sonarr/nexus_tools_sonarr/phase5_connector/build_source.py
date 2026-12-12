@@ -92,6 +92,10 @@ def _function_schema(function: ast.FunctionDef) -> dict[str, Any]:
         properties[argument.arg] = _annotation_schema(argument.annotation)
         if index < defaults_at:
             required.append(argument.arg)
+    for argument, default in zip(function.args.kwonlyargs, function.args.kw_defaults):
+        properties[argument.arg] = _annotation_schema(argument.annotation)
+        if default is None:
+            required.append(argument.arg)
     schema: dict[str, Any] = {
         "type": "object",
         "additionalProperties": False,
@@ -117,7 +121,12 @@ def _transport(function: ast.FunctionDef) -> dict[str, Any]:
                 if isinstance(part, ast.Constant):
                     pieces.append(str(part.value))
                 elif isinstance(part, ast.FormattedValue):
-                    pieces.append("{" + ast.unparse(part.value) + "}")
+                    value = part.value
+                    if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "quote":
+                        value = value.args[0]
+                    if not isinstance(value, ast.Name):
+                        raise ValueError(f"unsupported path parameter for {function.name}")
+                    pieces.append("{" + value.id + "}")
             endpoint = "".join(pieces)
         else:
             raise ValueError(f"unsupported endpoint expression for {function.name}")
@@ -240,12 +249,15 @@ def build() -> dict[str, Any]:
     tools: list[dict[str, Any]] = []
     for path in sorted(PACK.glob("*.py")):
         registered = _registered_function(ast.parse(path.read_text(encoding="utf-8")))
-        if registered is not None:
+        # The curated helper has its own schema and dispatch path below.
+        if registered is not None and registered[0].name != "list_season_releases":
             tools.append(_tool_entry(path, *registered))
     tools.append(_compact_helper_entry())
     tools.sort(key=lambda item: item["identityMapping"]["legacyCanonicalName"])
 
     names = {item["identityMapping"]["legacyCanonicalName"] for item in tools}
+    if len(names) != len(tools):
+        raise ValueError("duplicate Sonarr canonical name")
     reviewed = set(reviewed_actions())
     if names != reviewed:
         raise ValueError(f"action review mismatch missing={sorted(names-reviewed)} extra={sorted(reviewed-names)}")

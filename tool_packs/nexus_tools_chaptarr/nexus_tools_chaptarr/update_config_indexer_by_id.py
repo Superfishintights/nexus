@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='admin',
 )
 def update_config_indexer_by_id(id: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/config/indexer/{id}.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/IndexerConfigResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/config/indexer/{id}.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/IndexerConfigResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put(f"config/indexer/{quote_path(id)}", params=params, body=body)

@@ -112,6 +112,8 @@ def build_source() -> dict[str, Any]:
     tree = ast.parse(API_PATH.read_text(encoding="utf-8"), filename=str(API_PATH))
     tools: list[dict[str, Any]] = []
     for function in (node for node in tree.body if isinstance(node, ast.FunctionDef)):
+        if function.name.startswith("_") and not function.decorator_list:
+            continue
         metadata = _registered_metadata(function)
         aliases = list(metadata.get("aliases", []))
         if function.name == "remember" and "memorise" not in aliases:

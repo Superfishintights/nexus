@@ -18,7 +18,7 @@ from .client import get_client
     ],
     aliases=[],
 )
-def delete_exclusions_bulk(params: Optional[Dict[str, Any]] = None) -> Any:
+def delete_exclusions_bulk(params: Optional[Dict[str, Any]] = None, *, body: Optional[Any] = None) -> Any:
     """DELETE /api/v3/exclusions/bulk."""
     client = get_client()
-    return client.delete('exclusions/bulk', params=params)
+    return client.delete('exclusions/bulk', params=params, body=body)

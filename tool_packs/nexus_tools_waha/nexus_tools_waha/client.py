@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import mimetypes
 import os
 import re
 import stat
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -196,7 +198,7 @@ class WahaClient:
 
         request = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
+            with self._open(request) as response:
                 raw = response.read()
                 return self._decode_response(raw, response.headers.get("Content-Type", ""), response.status)
         except urllib.error.HTTPError as exc:
@@ -205,6 +207,9 @@ class WahaClient:
             raise WahaAPIError(exc.code, method.upper(), clean_path, detail) from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(f"WAHA {method.upper()} {clean_path} connection failed: {exc.reason}") from exc
+
+    def _open(self, request):
+        return urllib.request.urlopen(request, timeout=self.timeout_s)
 
     @staticmethod
     def _encode_params(params: Optional[Dict[str, Any]]) -> str:
@@ -233,38 +238,324 @@ class WahaClient:
         return {"status": status, "content_type": content_type, "text": text}
 
 
-_default_client: Optional[WahaClient] = None
-_default_client_key: Optional[tuple[str, str, float]] = None
-_control_client: Optional[WahaClient] = None
-_control_client_key: Optional[tuple[str, str, float]] = None
+class RoutedWahaClient(WahaClient):
+    """Bind one logical identity to one isolated WAHA backend session."""
+
+    _BODY_OR_QUERY_ENDPOINTS = frozenset({
+        "contacts", "sendText", "sendFile", "sendImage", "sendVideo",
+        "sendVoice", "forwardMessage", "reaction", "sendPollVote",
+    })
+
+    def __init__(self, *, logical_session: str, backend_session: str,
+                 expected_me_id: str, read_only: bool = False, **kwargs):
+        super().__init__(**kwargs)
+        self.logical_session = logical_session
+        self.backend_session = backend_session
+        self.expected_me_id = expected_me_id
+        self.read_only = read_only
+
+    def _check_identity(self, identity, *, allow_missing: bool = False) -> bool:
+        if identity is None and allow_missing:
+            return False
+        if not isinstance(identity, dict) or not identity.get("id"):
+            raise RuntimeError(f"WAHA route {self.logical_session!r} is not authenticated; request refused")
+        if identity["id"] != self.expected_me_id:
+            raise RuntimeError(f"WAHA route {self.logical_session!r} has an unexpected account; request refused")
+        return True
+
+    def _identity(self):
+        return super().request("GET", f"/api/sessions/{self.backend_session}/me")
+
+    def _session_record(self, record):
+        if not isinstance(record, dict) or record.get("name") != self.backend_session:
+            raise RuntimeError("WAHA returned unexpected session metadata")
+        self._check_identity(record.get("me"), allow_missing=True)
+        result = copy.deepcopy(record)
+        result["name"] = self.logical_session
+        result["backendSession"] = self.backend_session
+        return result
+
+    def request(self, method, path, *, body=None, params=None, accept="application/json"):
+        method = method.upper()
+        if self.read_only and method != "GET":
+            raise ValueError(f"WAHA route {self.logical_session!r} is read-only")
+        clean_path = "/" + path.lstrip("/")
+        body = dict(body) if isinstance(body, dict) else body
+        params = dict(params) if params is not None else None
+        selected = False
+        for values in (body, params):
+            if isinstance(values, dict) and "session" in values:
+                if values["session"] != self.logical_session:
+                    raise ValueError("WAHA session selector does not match the selected account")
+                values["session"] = self.backend_session
+                selected = True
+
+        parts = clean_path.split("/")
+        selector = None
+        if len(parts) >= 4 and parts[1:3] == ["api", "sessions"]:
+            selector = 3
+        elif len(parts) >= 3 and parts[1] == "api" and parts[2] not in (
+            self._BODY_OR_QUERY_ENDPOINTS | {"sessions"}
+        ):
+            selector = 2
+        if selector is not None:
+            if urllib.parse.unquote(parts[selector]) != self.logical_session:
+                raise ValueError("WAHA path session does not match the selected account")
+            parts[selector] = self.backend_session
+            selected = True
+        if not selected and clean_path not in {"/health", "/api/sessions"}:
+            raise ValueError("WAHA routed request requires an explicit session selector")
+
+        me_path = f"/api/sessions/{self.logical_session}/me"
+        session_path = f"/api/sessions/{self.logical_session}"
+        diagnostic = method == "GET" and clean_path in {
+            "/health", "/api/sessions", session_path, me_path,
+        }
+        if not diagnostic:
+            self._check_identity(self._identity())
+        result = super().request(method, "/".join(parts), body=body, params=params, accept=accept)
+        if method != "GET":
+            return result
+        if clean_path == me_path:
+            self._check_identity(result, allow_missing=True)
+        elif clean_path == session_path:
+            result = self._session_record(result)
+        elif clean_path == "/api/sessions":
+            if not isinstance(result, list):
+                raise ValueError("WAHA did not return a session list")
+            result = [self._session_record(record) for record in result
+                      if isinstance(record, dict) and record.get("name") == self.backend_session]
+        elif clean_path == "/health":
+            verified = self._check_identity(self._identity(), allow_missing=True)
+            if isinstance(result, dict):
+                result = {**result, "routing": {
+                    "session": self.logical_session,
+                    "backendSession": self.backend_session,
+                    "identityVerified": verified,
+                }}
+        return result
 
 
-def get_client() -> WahaClient:
-    """Return the cached session-scoped read/send client."""
-    global _default_client, _default_client_key
-    base_url = (get_setting("WAHA_URL") or "").strip().rstrip("/")
-    api_key = _read_secret("WAHA_API_KEY", "WAHA_API_KEY_FILE")
+_session_clients: Dict[tuple[str, bool], tuple[tuple[Any, ...], WahaClient]] = {}
+
+
+def _validate_session(session: str) -> str:
+    if not isinstance(session, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,53}", session):
+        raise ValueError("session must contain 1-53 letters, numbers, underscores or hyphens")
+    return session
+
+
+def _session_credentials() -> Dict[str, Any]:
+    path = (get_setting("WAHA_SESSION_CREDENTIALS_FILE") or "").strip()
+    if not path:
+        return {}
+    try:
+        mappings = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError("Unable to read valid WAHA_SESSION_CREDENTIALS_FILE JSON") from exc
+    if not isinstance(mappings, dict):
+        raise ValueError("WAHA_SESSION_CREDENTIALS_FILE must contain a session mapping")
+    for session, credentials in mappings.items():
+        _validate_session(session)
+        if session == "default":
+            raise ValueError("default credentials must use WAHA_API_KEY(_FILE) settings")
+        allowed = {"api_key_file", "control_api_key_file", "base_url", "backend_session", "expected_me_id", "read_only"}
+        if not isinstance(credentials, dict) or set(credentials) - allowed:
+            raise ValueError("session credentials contain unsupported fields")
+        if any(not isinstance(value, str) or not value.strip()
+               for key, value in credentials.items() if key != "read_only"):
+            raise ValueError("session credential paths and route fields must be non-empty strings")
+        if "read_only" in credentials and not isinstance(credentials["read_only"], bool):
+            raise ValueError("session read_only must be a boolean")
+        route_fields = {"base_url", "backend_session", "expected_me_id"}
+        if set(credentials) & (route_fields | {"read_only"}):
+            if not route_fields <= set(credentials):
+                raise ValueError("session routes require base_url, backend_session, and expected_me_id")
+            _validate_session(credentials["backend_session"])
+            url = urllib.parse.urlsplit(credentials["base_url"])
+            if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise ValueError("session base_url must be an HTTP URL without credentials, query, or fragment")
+            if not re.fullmatch(r"[1-9][0-9]{6,14}@c\.us", credentials["expected_me_id"]):
+                raise ValueError("session expected_me_id must be an exact numeric WhatsApp @c.us account ID")
+    return mappings
+
+
+def configured_sessions() -> list[str]:
+    """List configured identities without reading or returning their credentials."""
+    return ["default", *_session_credentials()]
+
+
+def _get_session_client(session: str, *, control: bool) -> WahaClient:
+    session = _validate_session(session)
+    route = {}
+    if session == "default":
+        prefix = "WAHA_CONTROL_API_KEY" if control else "WAHA_API_KEY"
+        api_key = _read_secret(prefix, prefix + "_FILE")
+        if not api_key:
+            raise ValueError(f"{prefix} or {prefix}_FILE is required")
+    else:
+        route = _session_credentials().get(session, {})
+        if control and route.get("read_only"):
+            raise ValueError(f"WAHA route {session!r} is read-only; control operations are disabled")
+        if control and route.get("backend_session"):
+            raise ValueError("WAHA isolated routes do not expose control operations; use backend deployment recovery")
+        credential_name = "control_api_key_file" if control else "api_key_file"
+        path = route.get(credential_name)
+        if not path:
+            raise ValueError(f"No {credential_name} configured for WAHA session {session!r}")
+        try:
+            api_key = Path(path).expanduser().read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"Unable to read credentials for WAHA session {session!r}") from exc
+        if not api_key:
+            raise ValueError(f"Empty credentials for WAHA session {session!r}")
+    base_url = (route.get("base_url") or get_setting("WAHA_URL") or "").strip().rstrip("/")
     timeout_s = _timeout()
-    key = (base_url, api_key, timeout_s)
-    if _default_client is None or _default_client_key != key:
-        _default_client = WahaClient(base_url=base_url, api_key=api_key, timeout_s=timeout_s)
-        _default_client_key = key
-    return _default_client
+    key = (base_url, api_key, timeout_s, route.get("backend_session"),
+           route.get("expected_me_id"), route.get("read_only", False))
+    cached = _session_clients.get((session, control))
+    if cached is None or cached[0] != key:
+        if route.get("backend_session"):
+            selected_client = RoutedWahaClient(
+                base_url=base_url, api_key=api_key, timeout_s=timeout_s,
+                logical_session=session, backend_session=route["backend_session"],
+                expected_me_id=route["expected_me_id"], read_only=route.get("read_only", False),
+            )
+        else:
+            selected_client = WahaClient(base_url=base_url, api_key=api_key, timeout_s=timeout_s)
+        cached = (key, selected_client)
+        _session_clients[(session, control)] = cached
+    return cached[1]
 
 
-def get_control_client() -> WahaClient:
-    """Return the cached session-scoped control client."""
-    global _control_client, _control_client_key
-    base_url = (get_setting("WAHA_URL") or "").strip().rstrip("/")
-    api_key = _read_secret("WAHA_CONTROL_API_KEY", "WAHA_CONTROL_API_KEY_FILE")
-    timeout_s = _timeout()
-    if not api_key:
-        raise ValueError("WAHA_CONTROL_API_KEY or WAHA_CONTROL_API_KEY_FILE is required")
-    key = (base_url, api_key, timeout_s)
-    if _control_client is None or _control_client_key != key:
-        _control_client = WahaClient(base_url=base_url, api_key=api_key, timeout_s=timeout_s)
-        _control_client_key = key
-    return _control_client
+def get_client(session: str = "default") -> WahaClient:
+    """Select explicit session credentials; omitted session remains the owner's account."""
+    return _get_session_client(session, control=False)
+
+
+def get_control_client(session: str = "default") -> WahaClient:
+    """Return only the selected session's lifecycle and pairing credentials."""
+    return _get_session_client(session, control=True)
+
+
+class _NoOwnerReplyRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, 'Owner-reply redirect refused', headers, fp)
+
+
+class _OwnerReplyReadClient(RoutedWahaClient):
+    """The dedicated route never follows redirects, including during guard reads."""
+    def _open(self, request):
+        return urllib.request.build_opener(_NoOwnerReplyRedirects()).open(request, timeout=self.timeout_s)
+
+
+class _OwnerReplyPersonalClient(WahaClient):
+    def _open(self, request):
+        return urllib.request.build_opener(_NoOwnerReplyRedirects()).open(request, timeout=self.timeout_s)
+
+
+class _OwnerReplyTransport:
+    """Only the gated service receives this fixed-account text transport."""
+    def __init__(self, routed, personal, owner_chat_id, expected_me_id):
+        self.routed = routed
+        self.personal = personal
+        self.owner_chat_id = owner_chat_id
+        self.expected_me_id = expected_me_id
+
+    def _accounts(self):
+        personal = self.personal.get('/api/sessions/default/me')
+        shoresy = self.routed.get('/api/sessions/shoresy/me')
+        session = self.routed.get('/api/sessions/shoresy')
+        if not isinstance(personal, dict) or personal.get('id') != self.owner_chat_id:
+            raise ValueError('Configured owner does not match the verified personal account')
+        if not isinstance(shoresy, dict) or shoresy.get('id') != self.expected_me_id:
+            raise ValueError('Shoresy account identity changed')
+        if self.expected_me_id == self.owner_chat_id or not isinstance(session, dict) or session.get('status') != 'WORKING':
+            raise ValueError('The distinct Shoresy account must be WORKING')
+
+    def _same_person(self, actual, expected):
+        if isinstance(actual, dict):
+            actual = actual.get('_serialized')
+        if actual == expected:
+            return True
+        if not isinstance(actual, str) or not re.fullmatch(r'[1-9][0-9]{4,20}@lid', actual):
+            return False
+        mapping = self.routed.get('/api/shoresy/lids/' + urllib.parse.quote(actual, safe=''))
+        return isinstance(mapping, dict) and mapping.get('lid') == actual and mapping.get('pn') == expected
+
+    def verify_origin(self, origin):
+        from .owner_reply_state import message_id
+        self._accounts()
+        path = '/api/shoresy/chats/' + urllib.parse.quote(self.owner_chat_id, safe='') + '/messages/' + urllib.parse.quote(origin, safe='')
+        message = self.routed.get(path, params={'downloadMedia': False})
+        if not isinstance(message, dict) or message_id(message.get('id')) != origin or message.get('fromMe') is not False:
+            raise ValueError('Origin is not the exact incoming owner message')
+        if not self._same_person(origin.split('_')[1], self.owner_chat_id) or not self._same_person(message.get('from'), self.owner_chat_id):
+            raise ValueError('Origin does not belong to the configured owner chat')
+        if 'to' in message and not self._same_person(message['to'], self.expected_me_id):
+            raise ValueError('Origin was addressed to another account')
+        for field in ('author', 'participant'):
+            if message.get(field) is not None and not self._same_person(message[field], self.owner_chat_id):
+                raise ValueError('Origin has an unexpected author')
+        timestamp = message.get('timestamp')
+        now = time.time()
+        if type(timestamp) not in (int, float) or not now - 86400 <= timestamp <= now + 300:
+            raise ValueError('Origin must be within the last 24 hours')
+        body = message.get('body')
+        if not isinstance(body, str) or not body.strip() or message.get('hasMedia') is True:
+            raise ValueError('Origin must be an incoming text message')
+        if re.match(r'^!(?:paddy|plex)(?:\s|$)', body.strip(), re.IGNORECASE):
+            raise ValueError('Origin belongs to an existing Paddy or Plex handler')
+        return origin
+
+    def submit_text(self, origin, text):
+        # Recheck account identity immediately before the one permitted POST.
+        self._accounts()
+        body = {'session': self.routed.backend_session, 'chatId': self.owner_chat_id,
+                'text': text, 'reply_to': origin, 'linkPreview': False}
+        response = WahaClient.request(self.routed, 'POST', '/api/sendText', body=body)
+        from .owner_reply_state import message_id
+        outgoing = message_id(response.get('id') if isinstance(response, dict) else None)
+        if not outgoing.startswith('true_') or not self._same_person(outgoing.split('_')[1], self.owner_chat_id):
+            raise ValueError('WAHA did not return an outgoing owner-chat receipt')
+        return {'id': outgoing}
+
+
+def get_owner_reply_client(session: str):
+    """Separate operator gate. Never relax or mutate the existing read-only route."""
+    from .owner_reply_state import OwnerReplyService
+    if session != 'shoresy':
+        raise ValueError('Owner replies require explicit session=shoresy')
+    if get_setting('WAHA_SHORESY_OWNER_REPLY_ENABLED') != 'true':
+        return OwnerReplyService()
+    path = get_setting('WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE') or ''
+    if not path or not Path(path).is_absolute():
+        raise ValueError('An absolute owner-reply configuration path is required')
+    try:
+        config = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as exc:
+        raise ValueError('Unable to read owner-reply configuration') from exc
+    required = {'owner_chat_id', 'expected_me_id', 'ledger_path'}
+    if not isinstance(config, dict) or set(config) != required:
+        raise ValueError('Owner-reply configuration must contain exactly the documented fields')
+    for field in ('owner_chat_id', 'expected_me_id'):
+        if not isinstance(config[field], str) or not re.fullmatch(r'[1-9][0-9]{6,14}@c\.us', config[field]):
+            raise ValueError('Owner-reply identities must be exact phone-number account IDs')
+    if config['owner_chat_id'] == config['expected_me_id']:
+        raise ValueError('Owner and Shoresy identities must be distinct')
+    if not isinstance(config['ledger_path'], str) or not Path(config['ledger_path']).is_absolute():
+        raise ValueError('Owner-reply ledger must use an absolute persistent path')
+    routed = get_client('shoresy')
+    if not isinstance(routed, RoutedWahaClient) or routed.read_only is not True or routed.logical_session != 'shoresy' or routed.expected_me_id != config['expected_me_id']:
+        raise ValueError('Owner replies require the existing isolated read-only Shoresy route')
+    dedicated = _OwnerReplyReadClient(base_url=routed.base_url, api_key=routed.api_key,
+                timeout_s=min(routed.timeout_s, 20), logical_session='shoresy',
+                backend_session=routed.backend_session, expected_me_id=routed.expected_me_id, read_only=True)
+    personal = get_client('default')
+    personal_read = _OwnerReplyPersonalClient(base_url=personal.base_url, api_key=personal.api_key,
+                                             timeout_s=min(personal.timeout_s, 20))
+    transport = _OwnerReplyTransport(dedicated, personal_read, config['owner_chat_id'], config['expected_me_id'])
+    return OwnerReplyService(transport, config['ledger_path'], config['owner_chat_id'], config['expected_me_id'])
 
 
 class WahaAdapterPollClient:

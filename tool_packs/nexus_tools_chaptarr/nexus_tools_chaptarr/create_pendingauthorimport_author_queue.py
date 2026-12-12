@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def create_pendingauthorimport_author_queue(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/pendingauthorimport/author/queue.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/QueueAuthorRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/pendingauthorimport/author/queue.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/QueueAuthorRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('pendingauthorimport/author/queue', params=params, body=body)

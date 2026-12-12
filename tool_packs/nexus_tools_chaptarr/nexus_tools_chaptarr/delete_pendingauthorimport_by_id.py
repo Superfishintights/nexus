@@ -13,12 +13,12 @@ from .client import get_client, quote_path
 
 @register_tool(
     namespace="chaptarr",
-    description="DELETE /api/v1/pendingauthorimport/{id}",
-    examples=["load_tool(\"chaptarr.delete_pendingauthorimport_by_id\")(id=1)"],
+    description="DELETE /api/v1/pendingauthorimport/{id}. Query params: delete boolean default false.",
+    examples=["load_tool(\"chaptarr.delete_pendingauthorimport_by_id\")(id=1, params={'delete': False})"],
     aliases=[],
     tool_class='destructive',
 )
 def delete_pendingauthorimport_by_id(id: int, params: Optional[Dict[str, Any]] = None) -> Any:
-    "DELETE /api/v1/pendingauthorimport/{id}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "DELETE /api/v1/pendingauthorimport/{id}.\nPass query parameters in params using their API spelling. delete boolean default false.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.delete(f"pendingauthorimport/{quote_path(id)}", params=params)

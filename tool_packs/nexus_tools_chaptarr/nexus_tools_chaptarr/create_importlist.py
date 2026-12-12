@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def create_importlist(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/importlist.\nPass query parameters in params using their API spelling. forceSave boolean default false.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/ImportListResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/importlist.\nPass query parameters in params using their API spelling. forceSave boolean default false.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/ImportListResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('importlist', params=params, body=body)

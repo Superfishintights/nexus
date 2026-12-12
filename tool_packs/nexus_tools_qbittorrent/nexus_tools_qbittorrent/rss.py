@@ -162,3 +162,23 @@ def rss_get_matching_articles(ruleName: str) -> Any:
     """Get all RSS articles matching an auto-downloading rule."""
     client = get_client()
     return client.get("rss/matchingArticles", params={"ruleName": ruleName})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Change the URL of an existing feed.",
+    examples=["qbittorrent.rss_set_feed_url(...)"],
+    tool_class="write",
+)
+def rss_set_feed_url(path: str, url: str) -> Any:
+    return get_client().post("rss/setFeedURL", {"path": path, "url": url})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Change the refresh interval of an existing feed in seconds.",
+    examples=["qbittorrent.rss_set_feed_refresh_interval(...)"],
+    tool_class="write",
+)
+def rss_set_feed_refresh_interval(path: str, refresh_interval: int) -> Any:
+    return get_client().post("rss/setFeedRefreshInterval", {"path": path, "refreshInterval": refresh_interval})

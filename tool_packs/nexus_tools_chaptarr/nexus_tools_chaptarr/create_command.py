@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='admin',
 )
 def create_command(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/command.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/CommandResource\"}.\nThe body must include the command name and may include arbitrary command-specific fields beyond CommandResource. Source dynamically deserializes the named command subtype. Commands may have destructive effects.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/command.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/CommandResource\"}]}.\nThe body must include the command name and may include arbitrary command-specific fields beyond CommandResource. Source dynamically deserializes the named command subtype. Commands may have destructive effects.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('command', params=params, body=body)

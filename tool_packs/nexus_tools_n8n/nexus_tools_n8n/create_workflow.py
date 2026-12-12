@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from nexus.tool_registry import register_tool
 
 from .client import get_client
+from .workflow_options import apply_workflow_options, resolve_tag_ids
 
 
 @register_tool(
@@ -34,8 +35,6 @@ def create_workflow(
     """
     client = get_client()
     
-    # n8n API v1 treats `active` as read-only on workflow creation. Create the
-    # workflow first, then use the dedicated activation endpoint when asked.
     payload = {
         "name": name,
         "nodes": nodes or [],
@@ -43,15 +42,6 @@ def create_workflow(
         "settings": settings or {},
     }
     
-    if tags:
-        payload["tags"] = tags
-
+    tag_ids = resolve_tag_ids(client, tags) if tags else None
     workflow = client._make_request("workflows", method="POST", data=payload)
-
-    if active and workflow.get("id"):
-        return client._make_request(
-            f"workflows/{workflow['id']}/activate",
-            method="POST",
-        )
-
-    return workflow
+    return apply_workflow_options(client, workflow, tag_ids, active or None)

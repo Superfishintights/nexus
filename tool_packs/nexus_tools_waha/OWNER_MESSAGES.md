@@ -1,0 +1,13 @@
+# Explicit owner messages
+
+`waha.send_owner_message(text, request_id, *, session="shoresy")` sends requested text to the configured personal owner from the distinct Shoresy account. The caller cannot choose a recipient. Both tools require an explicit Shoresy session. Personal account defaults, general Shoresy read-only routing, incoming-owner replies and phone-assistant alert policy stay separate.
+
+Set `WAHA_SHORESY_OWNER_MESSAGE_ENABLED=true` to permit this route. Its independent `WAHA_SHORESY_OWNER_MESSAGE_CONFIG_FILE` must name an absolute private regular JSON file owned by the runtime. It contains exactly `owner_account_id`, `shoresy_account_id` and `ledger_path`. Use exact distinct phone-number account IDs, a persistent absolute ledger path and a private runtime-owned ledger directory. Recommended permissions are 0600 for the configuration and ledger, and 0700 for the directory. The example identities are synthetic.
+
+The existing isolated logical Shoresy route must remain read-only and match the configured bot identity. The transport reads both real account identities and checks that Shoresy is WORKING before the durable claim. It repeats these account checks immediately before its only POST. It submits text only to the fixed owner, disables link previews, and validates the returned outgoing message against the owner or a verified LID mapping. It creates no incoming-message origin or phone-notification intent.
+
+Text must contain 1 to 4000 characters, have non-whitespace content and contain no NUL. The caller must use a stable unique request ID. The private SQLite ledger records a content fingerprint and a durable attempt before the POST. Concurrent or repeated identical requests return the existing receipt. Reusing an ID with changed text rejects, including while the gate is disabled. The ledger binds both account identities and stores no message body.
+
+A timeout, invalid response or interruption after the claim remains `uncertain` with `retry_allowed=false`. Never use another ID to work around uncertainty. `submitted` means WAHA returned an outgoing message ID. It does not prove recipient delivery. `waha.get_owner_message_receipt(request_id, *, session="shoresy")` reads local metadata without contacting WAHA, including when this gate is disabled or credentials are unavailable. Keep the private configuration and ledger present for these reads.
+
+To disable new sends, set only `WAHA_SHORESY_OWNER_MESSAGE_ENABLED=false` and recreate the Nexus service using its current deployment configuration. Retain its configuration and complete ledger through restarts and rollback. Never restore the ledger behind an attempt. No listener, schedule or background worker is added by these tools.

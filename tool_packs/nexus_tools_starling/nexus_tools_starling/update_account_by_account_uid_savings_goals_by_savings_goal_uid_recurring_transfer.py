@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Create a recurring transfer into a savings goal",
+    description="Create a recurring transfer into a savings goal. The JSON body requires amount, recurrenceRule.",
     examples=[
         "load_tool(\"starling.update_account_by_account_uid_savings_goals_by_savings_goal_uid_recurring_transfer\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_account_by_account_uid_savings_goals_by_savings_goal_uid_recurring_transfer(account_uid: str, savings_goal_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/account/{accountUid}/savings-goals/{savingsGoalUid}/recurring-transfer."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"account/{account_uid}/savings-goals/{savings_goal_uid}/recurring-transfer", body=body, params=params)

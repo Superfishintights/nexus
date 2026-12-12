@@ -88,6 +88,6 @@ def add_node(
         })
 
     # Update workflow
-    payload = {"nodes": nodes, "connections": connections}
+    payload = {"name": workflow.get("name"), "nodes": nodes, "connections": connections, "settings": workflow.get("settings", {})}
 
     return client._make_request(f"workflows/{workflow_id}", method="PUT", data=payload)

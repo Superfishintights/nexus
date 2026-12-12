@@ -530,6 +530,7 @@ class VaultwardenClient:
         if include_trash:
             args.append("--trash")
         if include_archived:
+            self._require_archive_support()
             args.append("--archived")
         items = self._run_json(args, session_required=True) or []
         requested_types = {normalize_item_type(item_type) for item_type in item_types or []}
@@ -914,17 +915,23 @@ class VaultwardenClient:
             return sanitize_item(moved)
         raise ValueError("folder_id or organization_id is required")
 
+    def _require_archive_support(self) -> None:
+        help_text = self._run(["--help"], session_required=False).stdout
+        if not re.search(r"^\s+archive\s", help_text, re.MULTILINE):
+            raise VaultwardenError("The configured Bitwarden CLI does not support archived items")
+
     def archive_item(self, item_id: str, *, purpose: str) -> Dict[str, Any]:
         exact_id = self.require_exact_item_id(item_id)
-        archived = self._run_json(["archive", "item", exact_id], session_required=True)
+        self._require_archive_support()
+        self._run(["archive", "item", exact_id], session_required=True)
         self.audit(tool="vaultwarden.archive_item", operation="archive_item", purpose=purpose, item_id=exact_id)
-        return sanitize_item(archived)
+        return {"archived": True, "itemId": exact_id}
 
     def restore_item(self, item_id: str, *, purpose: str) -> Dict[str, Any]:
         exact_id = self.require_exact_item_id(item_id)
-        restored = self._run_json(["restore", "item", exact_id], session_required=True)
+        self._run(["restore", "item", exact_id], session_required=True)
         self.audit(tool="vaultwarden.restore_item", operation="restore_item", purpose=purpose, item_id=exact_id)
-        return sanitize_item(restored)
+        return {"restored": True, "itemId": exact_id}
 
     def delete_item(self, item_id: str, *, purpose: str, permanent: bool = False) -> Dict[str, Any]:
         exact_id = self.require_exact_item_id(item_id)
@@ -1130,10 +1137,14 @@ class VaultwardenClient:
                 allowed.update(str(item) for item in payload)
             elif isinstance(payload, Mapping):
                 allowed.update(str(item) for item in payload.get("commands", []))
-        executable = command[0]
-        basename = Path(executable).name
-        if executable not in allowed and basename not in allowed:
-            raise PermissionError("Command is not in the Vaultwarden allowlist")
+        executable = shutil.which(command[0])
+        if executable:
+            requested_path = Path(executable).resolve()
+            for name in allowed:
+                allowed_executable = shutil.which(name)
+                if allowed_executable and Path(allowed_executable).resolve() == requested_path:
+                    return
+        raise PermissionError("Command is not in the Vaultwarden allowlist")
 
 
 _default_client: Optional[VaultwardenClient] = None

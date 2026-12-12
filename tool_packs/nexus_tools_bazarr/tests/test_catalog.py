@@ -24,6 +24,11 @@ def test_bazarr_catalog_discovers_representative_tools(monkeypatch) -> None:
     catalog = tool_catalog.get_catalog(refresh=True)
 
     expected = {
+        "bazarr.get_movies_tags",
+        "bazarr.get_series_tags",
+        "bazarr.get_subtitles_contents",
+        "bazarr.get_jellyfin_libraries",
+        "bazarr.create_jellyfin_test_connection",
         "bazarr.get_system_status",
         "bazarr.get_system_health",
         "bazarr.get_movies",
@@ -32,7 +37,7 @@ def test_bazarr_catalog_discovers_representative_tools(monkeypatch) -> None:
         "bazarr.get_providers",
         "bazarr.update_system_jobs",
     }
-    assert len(catalog) == 79
+    assert len(catalog) == 84
     assert expected.issubset(catalog)
     for name in expected:
         assert catalog[name].description

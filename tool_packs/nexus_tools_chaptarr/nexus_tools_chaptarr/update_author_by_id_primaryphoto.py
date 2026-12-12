@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def update_author_by_id_primaryphoto(id: int, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/author/{id}/primaryphoto.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/SetPrimaryPhotoRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/author/{id}/primaryphoto.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/SetPrimaryPhotoRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put(f"author/{quote_path(id)}/primaryphoto", params=params, body=body)

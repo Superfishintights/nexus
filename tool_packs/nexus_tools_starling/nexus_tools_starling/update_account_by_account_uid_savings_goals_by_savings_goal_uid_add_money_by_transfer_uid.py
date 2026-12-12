@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Add money into a savings goal",
+    description="Add money into a savings goal. The JSON body requires amount.",
     examples=[
         "load_tool(\"starling.update_account_by_account_uid_savings_goals_by_savings_goal_uid_add_money_by_transfer_uid\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_account_by_account_uid_savings_goals_by_savings_goal_uid_add_money_by_transfer_uid(account_uid: str, savings_goal_uid: str, transfer_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/account/{accountUid}/savings-goals/{savingsGoalUid}/add-money/{transferUid}."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"account/{account_uid}/savings-goals/{savings_goal_uid}/add-money/{transfer_uid}", body=body, params=params)

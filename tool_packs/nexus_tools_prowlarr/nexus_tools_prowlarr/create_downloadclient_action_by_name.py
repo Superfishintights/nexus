@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 from nexus.tool_registry import register_tool
 
@@ -22,4 +23,4 @@ from .client import get_client
 def create_downloadclient_action_by_name(name: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /api/v1/downloadclient/action/{name}."""
     client = get_client()
-    return client.post(f"downloadclient/action/{name}", body=body, params=params)
+    return client.post(f"downloadclient/action/{quote(name, safe='')}", body=body, params=params)

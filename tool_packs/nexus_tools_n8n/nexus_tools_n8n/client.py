@@ -15,6 +15,13 @@ DEFAULT_USER_AGENT = (
 )
 
 
+def row_filter(value: str | Dict[str, Any]) -> Dict[str, Any]:
+    result = json.loads(value) if isinstance(value, str) else value
+    if not isinstance(result, dict) or not isinstance(result.get("filters"), list) or not result["filters"]:
+        raise ValueError("A data table filter requires a nonempty filters array")
+    return result
+
+
 class N8NClient:
     """Simple n8n REST API client using only standard library."""
 
@@ -62,7 +69,7 @@ class N8NClient:
         self, 
         endpoint: str, 
         method: str = "GET", 
-        data: Optional[Dict[str, Any]] = None,
+        data: Optional[Union[Dict[str, Any], list]] = None,
         query_params: Optional[Dict[str, Any]] = None
     ) -> Union[Dict[str, Any], list]:
         """Make a request to the n8n API."""

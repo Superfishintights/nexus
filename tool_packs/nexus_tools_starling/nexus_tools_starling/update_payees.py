@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Create a payee",
+    description="Create a payee. The JSON body requires payeeName, payeeType.",
     examples=[
         "load_tool(\"starling.update_payees\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_payees(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/payees."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put('payees', body=body, params=params)

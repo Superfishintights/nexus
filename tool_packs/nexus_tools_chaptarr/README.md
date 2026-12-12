@@ -1,8 +1,8 @@
 # Chaptarr tools for Nexus
 
-This pack exposes all 316 operations in the official Chaptarr OpenAPI contract. It also provides two local tools to inspect that contract and its resource schemas. Tools use the `chaptarr` namespace and load through Nexus on demand.
+This pack exposes all 325 operations in the official Chaptarr OpenAPI contract. It also provides two local tools to inspect that contract and its resource schemas. Tools use the `chaptarr` namespace and load through Nexus on demand.
 
-The contract comes from Chaptarr source commit `e67374f4b3fed01bbf08f18672add944062fcb49`. This matches the source revision of the Chaptarr `0.9.965.0` instance used for discovery. The package includes `openapi.json` and `coverage-manifest.json`. The manifest maps each documented HTTP method and path to its generated tool name, arguments and policy class.
+The contract comes from Chaptarr source commit `ad576be5106ec72d794f45eda1ccae55c12842ae`. This is the upstream tag for Chaptarr `0.9.1001.0`. The package includes `openapi.json` and `coverage-manifest.json`. The manifest maps each documented HTTP method and path to its generated tool name, arguments and policy class.
 
 ## Install and configure
 
@@ -54,7 +54,7 @@ RESULT = load_tool("chaptarr.get_book")()
 
 ```python
 RESULT = load_tool("chaptarr.get_queue")(
-    params={"offset": 0, "pageSize": 20, "includeUnmonitored": True}
+    params={"page": 1, "pageSize": 20}
 )
 ```
 

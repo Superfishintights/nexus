@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Update card present payments (contactless and chip and pin) control",
+    description="Update card present payments (contactless and chip and pin) control. The JSON body requires enabled.",
     examples=[
         "load_tool(\"starling.update_cards_by_card_uid_controls_pos_enabled\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_cards_by_card_uid_controls_pos_enabled(card_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/cards/{cardUid}/controls/pos-enabled."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"cards/{card_uid}/controls/pos-enabled", body=body, params=params)

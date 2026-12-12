@@ -19,7 +19,7 @@ else:
     _IMPORT_ERROR = None
 
 DRIVE_SERVICE = "drive"
-UPLOAD_BASE_URL = "https://www.googleapis.com/upload/drive/v3"
+UPLOAD_SERVICE = "drive_upload"
 
 
 def quote_segment(value: Any) -> str:
@@ -119,11 +119,12 @@ class DriveClient:
         )
         path = "files" if file_id is None else f"files/{quote_segment(file_id)}"
         upload_params = compact_dict({**(params or {}), "uploadType": "multipart"})
-        return self.request(
-            "POST" if file_id is None else "PATCH",
+        return self.google_client.request(
+            UPLOAD_SERVICE,
             path,
+            method="POST" if file_id is None else "PATCH",
             params=upload_params,
-            body=body,
+            payload=body,
             headers={"Content-Type": f"multipart/related; boundary={boundary}"},
         )
 

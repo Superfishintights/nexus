@@ -1,0 +1,5 @@
+{
+  "owner_chat_id": "OWNER_PHONE_ID@c.us",
+  "expected_me_id": "SHORESY_PHONE_ID@c.us",
+  "ledger_path": "/var/lib/nexus-owner-replies/receipts.sqlite3"
+}

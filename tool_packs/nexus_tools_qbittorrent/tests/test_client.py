@@ -158,3 +158,36 @@ def test_form_post_encodes_body_and_cookie(monkeypatch: Any) -> None:
 
     assert client.post("transfer/setDownloadLimit", {"limit": 1024}) is None
     assert len(requests) == 2
+
+
+def test_torrent_export_preserves_binary(monkeypatch):
+    client = _client()
+    client._sid = "example"
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *_args, **_kwargs: FakeResponse(b"\x00\xff", {"Content-Type": "application/x-bittorrent"}),
+    )
+    assert client.get("torrents/export", {"hash": "abc"}) == {
+        "encoding": "base64", "data": "AP8=", "size_bytes": 2, "content_type": "application/x-bittorrent",
+    }
+
+
+def test_current_request_fields_preserve_existing_arguments(monkeypatch):
+    from unittest.mock import Mock
+
+    from nexus_tools_qbittorrent import application, torrents
+
+    client = Mock()
+    monkeypatch.setattr(application, "get_client", lambda: client)
+    monkeypatch.setattr(torrents, "get_client", lambda: client)
+    application.app_set_cookies([{"name": "example"}])
+    client.post_json_field.assert_called_once_with("app/setCookies", "cookies", [{"name": "example"}])
+    torrents.torrent_add(paused=True, root_folder=False)
+    fields = client.post_multipart.call_args.kwargs["fields"]
+    assert fields["stopped"] is True
+    assert fields["contentLayout"] == "NoSubfolder"
+    torrents.torrent_set_share_limits("example", 2, 3, 4)
+    assert client.post.call_args.args[1]["shareLimitAction"] == "Default"
+    torrents.torrent_edit_tracker("example", "old", "new")
+    assert client.post.call_args.args[1]["url"] == "old"
+    assert client.post.call_args.args[1]["origUrl"] == "old"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.parse
@@ -51,6 +52,8 @@ class TautulliClient:
         query: Dict[str, str] = {"apikey": self.api_key, "cmd": cmd}
         if params:
             for key, value in params.items():
+                if key in {"cmd", "apikey"}:
+                    raise ValueError(f"{key} is reserved by the Tautulli client")
                 if value is None:
                     continue
                 if isinstance(value, bool):
@@ -65,7 +68,21 @@ class TautulliClient:
             request.add_header("Accept", "application/json")
             request.add_header("User-Agent", DEFAULT_USER_AGENT)
             with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
-                data = response.read().decode("utf-8")
+                raw = response.read()
+                media_type = response.headers.get_content_type()
+                if cmd == "docs_md":
+                    return raw.decode("utf-8")
+                is_download = cmd.startswith("download_") and (
+                    response.headers.get("Content-Disposition") or media_type != "application/json"
+                )
+                if is_download or (cmd == "pms_image_proxy" and media_type.startswith("image/")):
+                    return {
+                        "encoding": "base64",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "size_bytes": len(raw),
+                        "content_type": media_type,
+                    }
+                data = raw.decode("utf-8")
         except urllib.error.HTTPError as exc:
             error_body = exc.read().decode("utf-8") if exc.fp else "No error details"
             raise Exception(f"HTTP {exc.code}: {exc.reason}. Details: {error_body}") from exc
@@ -79,6 +96,8 @@ class TautulliClient:
         except json.JSONDecodeError as exc:
             raise Exception("Invalid JSON from Tautulli API") from exc
 
+        if isinstance(payload, dict) and payload.get("result") == "error":
+            raise ValueError(payload.get("message") or "Tautulli returned a download error")
         response_payload = payload.get("response") if isinstance(payload, dict) else None
         if not isinstance(response_payload, dict):
             raise Exception("Unexpected Tautulli response shape (missing `response`)")

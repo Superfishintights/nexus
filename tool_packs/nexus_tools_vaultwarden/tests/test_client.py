@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nexus_tools_vaultwarden.client import (  # noqa: E402
     BroadQueryError,
     VaultwardenClient,
+    VaultwardenError,
     _redact_text,
     redact_payload,
     sanitize_item,
@@ -164,3 +165,51 @@ def test_destructive_delete_requires_exact_id(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="exact Bitwarden item id"):
         client.delete_item("not-an-id", purpose="test", permanent=True)
+
+
+@pytest.mark.parametrize("operation", ["archive", "restore"])
+def test_empty_cli_success_for_item_state_change(operation, monkeypatch, tmp_path):
+    responses = [("fixture-session", "", 0), ("", "", 0)]
+    if operation == "archive":
+        responses.insert(0, ("  archive [options] <object> <id>  Archive an item.", "", 0))
+    recorder = RunRecorder(responses)
+    monkeypatch.setattr(subprocess, "run", recorder)
+    client = make_client(tmp_path)
+
+    result = getattr(client, operation + "_item")(ITEM_ID, purpose="fixture")
+
+    assert result == {operation + "d": True, "itemId": ITEM_ID}
+    assert recorder.calls[-1]["args"][1:4] == [operation, "item", ITEM_ID]
+    assert json.loads(client.audit_file.read_text())["tool"] == f"vaultwarden.{operation}_item"
+
+@pytest.mark.parametrize("operation", ["archive", "find_archived"])
+def test_archive_unavailable_without_opening_vault(operation, monkeypatch, tmp_path):
+    recorder = RunRecorder([("  restore [options] <object> <id>", "", 0)])
+    monkeypatch.setattr(subprocess, "run", recorder)
+    client = make_client(tmp_path)
+
+    with pytest.raises(VaultwardenError, match="does not support archived items"):
+        if operation == "archive":
+            client.archive_item(ITEM_ID, purpose="fixture")
+        else:
+            client.find_items(include_archived=True)
+    assert len(recorder.calls) == 1
+    assert recorder.calls[0]["args"][1] == "--help"
+
+
+def test_allowed_command_resolves_to_configured_executable(monkeypatch, tmp_path):
+    client = make_client(tmp_path)
+    monkeypatch.setenv("VAULTWARDEN_ALLOWED_COMMANDS", "fixture-command")
+    monkeypatch.setenv("VAULTWARDEN_ALLOWED_COMMANDS_FILE", str(tmp_path / "no-config"))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    expected = tmp_path / "fixture-command"
+    expected.touch(mode=0o700)
+    client._assert_command_allowed(["fixture-command"])
+    client._assert_command_allowed([str(expected)])
+
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    other = other_dir / expected.name
+    other.touch(mode=0o700)
+    with pytest.raises(PermissionError):
+        client._assert_command_allowed([str(other)])

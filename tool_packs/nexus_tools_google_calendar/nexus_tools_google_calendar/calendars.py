@@ -78,7 +78,7 @@ def delete_calendar(calendar_id: str) -> Dict[str, Any]:
 @register_tool(
     namespace="google_calendar",
     description="Transfer ownership of a Google Calendar calendar to another user.",
-    examples=['load_tool("google_calendar.transfer_calendar_ownership")("team@example.com", "new-owner@example.com")'],
+    examples=['load_tool("google_calendar.transfer_calendar_ownership")("team@example.com", "new-owner@example.com", use_admin_access=True)'],
     tool_class="admin",
     aliases=[],
 )
@@ -88,6 +88,8 @@ def transfer_calendar_ownership(
     *,
     use_admin_access: Optional[bool] = None,
 ) -> Dict[str, Any]:
+    if use_admin_access is not True:
+        raise ValueError("Google requires use_admin_access=True to transfer calendar ownership")
     return calendar_request(
         "POST",
         f"calendars/{quote_path_segment(calendar_id)}/transferOwnership",

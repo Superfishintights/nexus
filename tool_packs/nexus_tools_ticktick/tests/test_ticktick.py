@@ -162,14 +162,11 @@ def test_health_reports_only_safe_auth_error(monkeypatch):
     assert auth.get_health()=={'ok':False,'authenticated':False,'status_code':401,'error':'TickTick HTTP 401'}
 
 
-def test_catalog_exposes_contracts_and_correct_safety_classes(monkeypatch):
-    from nexus import tool_catalog
-    from nexus.test_helpers import configure_tool_packages
+def test_catalog_exposes_contracts_and_correct_safety_classes():
+    from nexus.tool_catalog import scan_package
 
-    # Read literal registration metadata independently of test import order.
-    # Core tests clear the runtime registry after this module is collected.
-    configure_tool_packages(monkeypatch, ('nexus_tools_ticktick',))
-    catalog = tool_catalog.get_catalog(refresh=True)
+    package_root = Path(planning.__file__).parent
+    catalog = {tool.name: tool for tool in scan_package("nexus_tools_ticktick", package_root)}
     focus = catalog['ticktick.list_focus']
     assert 'from' in focus.description and 'type' in focus.description
     assert focus.tool_class == 'read'

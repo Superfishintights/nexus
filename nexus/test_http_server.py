@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from importlib.metadata import version
+from importlib.util import find_spec
 from pathlib import Path
 
 import httpx
@@ -21,17 +23,50 @@ GATEWAY_TOOL_NAMES = {
     "search_tools",
     "get_tool",
     "list_tool_namespaces",
+    "list_available_tools",
+    "invoke_tool",
+    "batch_read",
 }
+if (
+    find_spec("pydantic_monty") is not None
+    and version("fastmcp") == "4.2.8"
+    and version("pydantic-monty") == "1.7.0"
+):
+    GATEWAY_TOOL_NAMES.add("run_scoped")
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _base_server_env(tmp_path: Path) -> dict[str, str]:
+    # A synthetic pack lets both real transports run providers without network
+    # access or credentials, including a write that must be rejected in batches.
+    package = tmp_path / "gateway_fixture"
+    package.mkdir(exist_ok=True)
+    (package / "__init__.py").touch()
+    (package / "api.py").write_text("""
+import os
+from nexus.tool_registry import register_tool
+
+@register_tool(name="fixture.get_item", tool_class="read")
+def get_item(value=0):
+    return {"value": value, "pid": os.getpid()}
+
+@register_tool(name="fixture.change_item", tool_class="write")
+def change_item():
+    return True
+""", encoding="utf-8")
     env_file = tmp_path / "empty.env"
     env_file.write_text("", encoding="utf-8")
     env = {
         **os.environ,
         "NEXUS_ENV_FILE": str(env_file),
-        "NEXUS_TOOL_PACKAGES": "nexus_tools_jira,nexus_tools_n8n",
+        "NEXUS_TOOL_PACKAGES": "nexus_tools_jira,nexus_tools_n8n,gateway_fixture",
+        "NEXUS_BATCH_READ_TOOLS": "fixture.get_item",
+        "NEXUS_POOLED_READ_TOOLS": "fixture.get_item",
+        "NEXUS_PROVIDER_POOL_SIZE": "4",
+        "NEXUS_PROVIDER_MAX_REQUESTS": "64",
+        "NEXUS_PROVIDER_IDLE_SECONDS": "60",
+        "PYTHONPATH": os.pathsep.join([str(tmp_path), str(REPO_ROOT), os.environ.get("PYTHONPATH", "")]),
         "NEXUS_TOOL_POLICY_MODE": "unrestricted",
         "FASTMCP_LOG_LEVEL": "ERROR",
         "FASTMCP_CHECK_FOR_UPDATES": "off",
@@ -182,10 +217,12 @@ async def _assert_valid_client_lists_and_calls_gateway_tools(
         namespaces_payload = json.loads(namespaces_result.content[0].text)
         assert namespaces_payload["success"] is True
         assert [entry["name"] for entry in namespaces_payload["namespaces"]] == [
+            "fixture",
             "jira",
             "n8n",
         ]
         assert [entry["tool_count"] for entry in namespaces_payload["namespaces"]] == [
+            2,
             1,
             60,
         ]
@@ -228,10 +265,39 @@ async def _assert_stdio_and_http_expose_the_same_exact_gateway_surface(
     )
     async with Client(stdio_transport) as stdio_client:
         stdio_names = {tool.name for tool in await stdio_client.list_tools()}
+        await _check_calls(stdio_client)
     async with Client(f"{nexus_http_server}/mcp", auth="alpha") as http_client:
         http_names = {tool.name for tool in await http_client.list_tools()}
+        await _check_calls(http_client)
 
     assert stdio_names == http_names == GATEWAY_TOOL_NAMES
+
+
+async def _check_calls(client: Client) -> None:
+    async def call(endpoint, **args):
+        response = await client.call_tool(endpoint, args)
+        return json.loads(response.content[0].text)
+
+    first = {"name": "fixture.get_item", "arguments": {"value": 42}, "fields": ["value"]}
+    second = {"name": "fixture.get_item", "fields": ["value"]}
+    assert (await call("get_tool", name=first["name"]))["tool"]["batchRead"] is True
+    assert (await call("invoke_tool", **first))["result"] == {"value": 42}
+    batch = await call("batch_read", calls=[first, second])
+    assert batch["success"] is True
+    assert [row["result"] for row in batch["results"]] == [{"value": 42}, {"value": 0}]
+    denied = await call("batch_read", calls=[first, {"name": "fixture.change_item"}])
+    assert denied["outcome"] == "not_started" and denied["index"] == 1
+    compact = await call("search_tools", namespace="fixture", compact=True)
+    assert compact["totalMatches"] == 2
+    assert compact["detailLevel"] == "compact"
+    legacy = await call("list_available_tools")
+    assert any(row["name"] == first["name"] for row in legacy["tools"])
+    if "run_scoped" in GATEWAY_TOOL_NAMES:
+        scoped = await call(
+            "run_scoped", tools=[first["name"]],
+            code='return await call_tool("fixture.get_item", {"value": 42})',
+        )
+        assert scoped["result"]["value"] == 42
 
 
 def test_two_tokens_can_call_concurrently(nexus_http_server: str) -> None:
@@ -252,6 +318,22 @@ async def _assert_two_tokens_can_call_concurrently(nexus_http_server: str) -> No
     results = await asyncio.gather(call("alpha", 41), call("beta", 42))
 
     assert results == [41, 42]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX provider reuse")
+def test_provider_reuse_stays_with_authenticated_caller(nexus_http_server: str) -> None:
+    async def calls(token: str) -> int:
+        async with Client(f"{nexus_http_server}/mcp", auth=token) as client:
+            args = {"name": "fixture.get_item", "fields": ["pid"]}
+            direct = await client.call_tool("invoke_tool", args)
+            batch = await client.call_tool("batch_read", {"calls": [args]})
+            pid = json.loads(direct.content[0].text)["result"]["pid"]
+            assert json.loads(batch.content[0].text)["results"][0]["result"]["pid"] == pid
+            return pid
+
+    first = asyncio.run(calls("alpha"))
+    second = asyncio.run(calls("beta"))
+    assert first != second
 
 
 def test_file_staging_is_not_an_mcp_tool(nexus_http_server: str) -> None:

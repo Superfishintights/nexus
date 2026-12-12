@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="GET /api/v1/book/paged. Query params: offset integer default 0; pageSize integer default 200; sortKey string default \"cleanTitle\"; sortDirection string default \"ASC\"; includeUnmonitored boolean default false; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean; include string.",
+    description="GET /api/v1/book/paged. Query params: offset integer default 0; pageSize integer default 200; sortKey string default \"cleanTitle\"; sortDirection string default \"ASC\"; includeUnmonitored boolean default false; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean; include string; library boolean.",
     examples=["load_tool(\"chaptarr.get_book_paged\")(params={'offset': 0, 'pageSize': 200, 'sortKey': 'cleanTitle'})"],
     aliases=[],
     tool_class='read',
 )
 def get_book_paged(params: Optional[Dict[str, Any]] = None) -> Any:
-    "GET /api/v1/book/paged.\nPass query parameters in params using their API spelling. offset integer default 0; pageSize integer default 200; sortKey string default \"cleanTitle\"; sortDirection string default \"ASC\"; includeUnmonitored boolean default false; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean; include string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "GET /api/v1/book/paged.\nPass query parameters in params using their API spelling. offset integer default 0; pageSize integer default 200; sortKey string default \"cleanTitle\"; sortDirection string default \"ASC\"; includeUnmonitored boolean default false; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean; include string; library boolean.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.get('book/paged', params=params)

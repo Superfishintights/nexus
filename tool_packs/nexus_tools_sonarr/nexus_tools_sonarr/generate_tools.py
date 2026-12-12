@@ -264,7 +264,10 @@ def endpoint_expr(path: str) -> tuple[str, set[str]]:
         match = PATH_PARAM_RE.match(segment)
         if match:
             param_name = ensure_python_identifier(match.group(1), default="param")
-            tokens.append("{" + param_name + "}")
+            if param_name in {"filename", "name"}:
+                tokens.append("{quote(" + param_name + ", safe='')}")
+            else:
+                tokens.append("{" + param_name + "}")
             path_params.add(param_name)
         else:
             tokens.append(segment)
@@ -298,7 +301,7 @@ def canonical_module_text(
 
     endpoint, endpoint_params = endpoint_expr(plan_item.path)
 
-    has_body = method in {"POST", "PUT"}
+    has_body = method in {"POST", "PUT"} or (method == "DELETE" and "requestBody" in operation)
     include_params_arg = True
 
     imports = {"Any"}
@@ -321,22 +324,22 @@ def canonical_module_text(
     if include_params_arg:
         arg_parts.append("params: Optional[Dict[str, Any]] = None")
     if has_body:
+        if method == "DELETE":
+            arg_parts.append("*")
         arg_parts.append("body: Optional[Any] = None")
 
     signature = ", ".join(arg_parts)
 
     body_lines = ["    client = get_client()"]
     api_path_override = ", api_path=''" if not plan_item.path.startswith("/api/v3/") else ""
-    if method in {"GET", "DELETE", "HEAD"}:
+    if not has_body:
         body_lines.append(
             f"    return client.{client_method}({endpoint}, params=params{api_path_override})"
         )
-    elif method in {"POST", "PUT"}:
+    else:
         body_lines.append(
             f"    return client.{client_method}({endpoint}, body=body, params=params{api_path_override})"
         )
-    else:
-        body_lines.append(f"    return client.{client_method}({endpoint})")
 
     imports_line = ", ".join(sorted(imports, key=lambda t: (t != "Any", t)))
     description_literal = json.dumps(decorator_description(plan_item))
@@ -350,6 +353,7 @@ def canonical_module_text(
         "from __future__ import annotations",
         "",
         f"from typing import {imports_line}",
+        *(["from urllib.parse import quote"] if "quote(" in endpoint else []),
         "",
         "from nexus.tool_registry import register_tool",
         "",
@@ -424,7 +428,9 @@ def generate_modules(
         if not isinstance(operation, dict):
             raise ValueError(f"Missing operation object for {plan_item.method} {plan_item.path}")
         file_path = module_dir / canonical_module_filename(plan_item)
-        write_if_changed(file_path, canonical_module_text(plan_item, operation, path_item))
+        # Keep manually maintained wrappers and their validation when regenerating.
+        if not file_path.exists() or GENERATED_HEADER in file_path.read_text().splitlines():
+            write_if_changed(file_path, canonical_module_text(plan_item, operation, path_item))
         canonical_paths.append(file_path)
 
     for plan_item in sorted(deprecated, key=lambda item: item.name):

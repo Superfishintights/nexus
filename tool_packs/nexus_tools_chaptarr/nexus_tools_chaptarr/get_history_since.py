@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="GET /api/v1/history/since. Query params: date string; eventType EntityHistoryEventType; includeAuthor boolean default false; includeBook boolean default false; mediaType string.",
+    description="GET /api/v1/history/since. Query params: date string; eventType object; includeAuthor boolean default false; includeBook boolean default false; mediaType string.",
     examples=["load_tool(\"chaptarr.get_history_since\")(params={'date': 'value', 'eventType': 'value', 'includeAuthor': False})"],
     aliases=[],
     tool_class='read',
 )
 def get_history_since(params: Optional[Dict[str, Any]] = None) -> Any:
-    "GET /api/v1/history/since.\nPass query parameters in params using their API spelling. date string; eventType EntityHistoryEventType; includeAuthor boolean default false; includeBook boolean default false; mediaType string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "GET /api/v1/history/since.\nPass query parameters in params using their API spelling. date string; eventType object; includeAuthor boolean default false; includeBook boolean default false; mediaType string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.get('history/since', params=params)

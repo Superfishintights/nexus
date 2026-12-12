@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 from nexus.tool_registry import register_tool
 
@@ -21,4 +22,4 @@ from .client import get_client
 def get_mediacover_by_series_id_by_filename(series_id: int, filename: str, params: Optional[Dict[str, Any]] = None) -> Any:
     """GET /api/v3/mediacover/{seriesId}/{filename}."""
     client = get_client()
-    return client.get(f"mediacover/{series_id}/{filename}", params=params)
+    return client.get(f"mediacover/{series_id}/{quote(filename, safe='')}", params=params)

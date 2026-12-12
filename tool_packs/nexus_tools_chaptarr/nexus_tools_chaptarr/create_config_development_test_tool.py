@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='admin',
 )
 def create_config_development_test(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/config/development/test.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/DevelopmentConfigResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/config/development/test.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/DevelopmentConfigResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('config/development/test', params=params, body=body)

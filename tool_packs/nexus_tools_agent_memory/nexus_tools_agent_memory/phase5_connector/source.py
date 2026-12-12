@@ -9,7 +9,7 @@ from typing import Any
 from .source_v1 import SOURCE
 
 SCHEMA_VERSION = "nexus.phase5.agent-memory-source/v1"
-EXPECTED_SOURCE_REVISION_DIGEST = "sha256:321b257efe58992eb1217a20b358540f37fdd17a6add25f8bcb858b5b1d825cb"
+EXPECTED_SOURCE_REVISION_DIGEST = "sha256:e71e0a4042ebf3e590e877353d4b4696a63c72c35091d707b6231d564315c397"
 
 
 def _digest(value: Any) -> str:

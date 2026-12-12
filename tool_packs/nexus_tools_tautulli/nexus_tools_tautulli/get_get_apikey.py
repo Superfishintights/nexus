@@ -12,11 +12,12 @@ from .client import get_client
 
 @register_tool(
     namespace="tautulli",
-    description="Get the apikey. Username and password are required",
+    description="Legacy Tautulli command, unavailable in v2.19.2. Get the apikey. Username and password are required",
     examples=[
         "load_tool(\"tautulli.get_get_apikey\")(...)",
     ],
     aliases=[],
+    tool_class="admin",
 )
 def get_get_apikey(params: Optional[Dict[str, Any]] = None) -> Any:
     """GET /api/v2/get_apikey."""

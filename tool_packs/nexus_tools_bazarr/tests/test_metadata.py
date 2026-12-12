@@ -8,7 +8,7 @@ PACKAGE_DIR = Path(__file__).resolve().parents[1] / "nexus_tools_bazarr"
 
 def test_all_generated_modules_have_literal_bazarr_metadata() -> None:
     generated = [p for p in PACKAGE_DIR.glob("*.py") if p.name not in {"__init__.py", "api.py", "client.py"}]
-    assert len(generated) == 79
+    assert len(generated) == 84
     for path in generated:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)]

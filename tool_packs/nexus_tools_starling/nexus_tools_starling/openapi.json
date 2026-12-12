@@ -1639,6 +1639,7 @@
           "style" : "simple",
           "explode" : false,
           "schema" : {
+            "minLength" : 1,
             "type" : "string"
           }
         } ],
@@ -2250,7 +2251,7 @@
       "get" : {
         "tags" : [ "Transaction Feed" ],
         "summary" : "Get the account holder's feed items which were created or updated since a given date",
-        "description" : "Categories are subdivisions of an account.\nThe default category holds the main balance and transactions. Savings goals and spending spaces are examples of other categories. You can use [`/api/v2/accounts`](#operations-tag-Accounts) to get the default category UID for an account.",
+        "description" : "Categories are subdivisions of an account.\nThe default category holds the main balance and transactions. Savings goals and spending spaces are examples of other categories. You can use [`/api/v2/accounts`](#operations-tag-Accounts) to get the default category UID for an account.\n\nThe `changesSince` date must be within 1 year of the current date-time. Requests with a `changesSince` value older than 1 year will return HTTP 400. For queries spanning more than 1 year, use the paginated-transactions endpoint instead.",
         "operationId" : "queryFeedItems",
         "parameters" : [ {
           "name" : "accountUid",
@@ -2281,7 +2282,7 @@
         }, {
           "name" : "changesSince",
           "in" : "query",
-          "description" : "Items which have changed since",
+          "description" : "Items which have changed since. Must be within 1 year of the current date-time.",
           "required" : true,
           "style" : "form",
           "explode" : true,
@@ -2289,7 +2290,7 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-01-01T12:34:56.000Z"
+          "example" : "2026-01-01T00:00:00.000Z"
         } ],
         "responses" : {
           "200" : {
@@ -2325,7 +2326,7 @@
       "get" : {
         "tags" : [ "Transaction Feed" ],
         "summary" : "Get the account holder's feed items for the specified category, which were created between two timestamps",
-        "description" : "Categories are subdivisions of an account.\nThe default category holds the main balance and transactions. Savings goals and spending spaces are examples of other categories. You can use [`/api/v2/accounts`](#operations-tag-Accounts) to get the default category UID for an account.",
+        "description" : "Categories are subdivisions of an account.\nThe default category holds the main balance and transactions. Savings goals and spending spaces are examples of other categories. You can use [`/api/v2/accounts`](#operations-tag-Accounts) to get the default category UID for an account.\n\nThe date range between `minTransactionTimestamp` and `maxTransactionTimestamp` must not exceed 1 year. Requests exceeding this limit will return HTTP 400. For queries spanning more than 1 year, use the paginated-transactions endpoint instead.",
         "operationId" : "queryFeedItemsByCategoryWithTransactionTimesBetween",
         "parameters" : [ {
           "name" : "accountUid",
@@ -2356,7 +2357,7 @@
         }, {
           "name" : "minTransactionTimestamp",
           "in" : "query",
-          "description" : "Minimum transaction timestamp",
+          "description" : "Minimum transaction timestamp. The date range between min and max must not exceed 1 year.",
           "required" : true,
           "style" : "form",
           "explode" : true,
@@ -2364,11 +2365,11 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-06-01T12:34:56.000Z"
+          "example" : "2026-01-01T00:00:00.000Z"
         }, {
           "name" : "maxTransactionTimestamp",
           "in" : "query",
-          "description" : "Maximum transaction timestamp",
+          "description" : "Maximum transaction timestamp. The date range between min and max must not exceed 1 year.",
           "required" : true,
           "style" : "form",
           "explode" : true,
@@ -2376,7 +2377,7 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-07-01T12:34:56.000Z"
+          "example" : "2026-06-16T00:00:00.000Z"
         } ],
         "responses" : {
           "200" : {
@@ -2412,6 +2413,7 @@
       "get" : {
         "tags" : [ "Transaction Feed" ],
         "summary" : "Get the account holder's settled feed items for the specified account, which have settlement time between the two provided timestamps",
+        "description" : "The date range between `minTransactionTimestamp` and `maxTransactionTimestamp` must not exceed 1 year. Requests exceeding this limit will return HTTP 400. For queries spanning more than 1 year, use the paginated-transactions endpoint instead.",
         "operationId" : "queryFeedItemsWithTransactionTimesBetween",
         "parameters" : [ {
           "name" : "accountUid",
@@ -2429,7 +2431,7 @@
         }, {
           "name" : "minTransactionTimestamp",
           "in" : "query",
-          "description" : "Minimum transaction timestamp",
+          "description" : "Minimum transaction timestamp. The date range between min and max must not exceed 1 year.",
           "required" : true,
           "style" : "form",
           "explode" : true,
@@ -2437,11 +2439,11 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-06-01T12:34:56.000Z"
+          "example" : "2026-01-01T00:00:00.000Z"
         }, {
           "name" : "maxTransactionTimestamp",
           "in" : "query",
-          "description" : "Maximum transaction timestamp",
+          "description" : "Maximum transaction timestamp. The date range between min and max must not exceed 1 year.",
           "required" : true,
           "style" : "form",
           "explode" : true,
@@ -2449,7 +2451,7 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-07-01T12:34:56.000Z"
+          "example" : "2026-06-16T00:00:00.000Z"
         } ],
         "responses" : {
           "200" : {
@@ -2485,7 +2487,7 @@
       "get" : {
         "tags" : [ "Transaction Feed" ],
         "summary" : "Get paginated feed items for a category between two timestamps",
-        "description" : "Categories are subdivisions of an account.\nThe default category holds the main balance and transactions. Savings goals and spending spaces are examples of other categories. You can use [`/api/v2/accounts`](#operations-tag-Accounts) to get the default category UID for an account.\n\nReturns transactions in descending order (most recent first). Page size is fixed at 1000 transactions. Follow pagination links in the links object to navigate pages.",
+        "description" : "Categories are subdivisions of an account.\nThe default category holds the main balance and transactions. Savings goals and spending spaces are examples of other categories. You can use [`/api/v2/accounts`](#operations-tag-Accounts) to get the default category UID for an account.\n\nThis endpoint supports date ranges greater than 1 year and is the recommended alternative when querying more than 1 year of transaction history. The non-paginated feed endpoints (transactions-between, settled-transactions-between, and changesSince) are limited to a 1-year date range and will return HTTP 400 if exceeded.\n\nReturns transactions in descending order (most recent first), sorted by the time they were added to the feed. Page size is fixed at 1000 transactions. Follow pagination links in the links object to navigate pages. All transaction statuses are returned; filter on the client side if you only need settled transactions.",
         "operationId" : "queryPaginatedFeedItemsByCategoryWithTransactionTimesBetween",
         "parameters" : [ {
           "name" : "accountUid",
@@ -2524,7 +2526,7 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-06-01T12:34:56.000Z"
+          "example" : "2026-01-01T00:00:00.000Z"
         }, {
           "name" : "maxTransactionTimestamp",
           "in" : "query",
@@ -2536,7 +2538,7 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "example" : "2020-07-01T12:34:56.000Z"
+          "example" : "2026-06-16T00:00:00.000Z"
         }, {
           "name" : "cursor",
           "in" : "query",
@@ -5134,7 +5136,7 @@
           "currency" : {
             "type" : "string",
             "example" : "GBP",
-            "enum" : [ "UNDEFINED", "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP", "BYN", "BYR", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU", "CRC", "CUC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB", "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD", "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD", "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD", "LSL", "LTL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRO", "MRU", "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB", "RUR", "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLL", "SLE", "SOS", "SRD", "SSP", "STD", "STN", "SVC", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "USS", "UYI", "UYU", "UZS", "VEF", "VES", "VND", "VUV", "WST", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWL", "ZWG" ]
+            "enum" : [ "UNDEFINED", "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP", "BYN", "BYR", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU", "CRC", "CUC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB", "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD", "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD", "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD", "LSL", "LTL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRO", "MRU", "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB", "RUR", "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLL", "SLE", "SOS", "SRD", "SSP", "STD", "STN", "SVC", "SWL", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "USS", "UYI", "UYU", "UZS", "VEF", "VES", "VND", "VUV", "WST", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWL", "ZWG" ]
           },
           "createdAt" : {
             "type" : "string",
@@ -5773,7 +5775,7 @@
             "type" : "string",
             "description" : "ISO-4217 3 character currency code",
             "example" : "GBP",
-            "enum" : [ "UNDEFINED", "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP", "BYN", "BYR", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU", "CRC", "CUC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB", "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD", "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD", "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD", "LSL", "LTL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRO", "MRU", "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB", "RUR", "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLL", "SLE", "SOS", "SRD", "SSP", "STD", "STN", "SVC", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "USS", "UYI", "UYU", "UZS", "VEF", "VES", "VND", "VUV", "WST", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWL", "ZWG" ]
+            "enum" : [ "UNDEFINED", "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP", "BYN", "BYR", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU", "CRC", "CUC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB", "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD", "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD", "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD", "LSL", "LTL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRO", "MRU", "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB", "RUR", "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLL", "SLE", "SOS", "SRD", "SSP", "STD", "STN", "SVC", "SWL", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "USS", "UYI", "UYU", "UZS", "VEF", "VES", "VND", "VUV", "WST", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWL", "ZWG" ]
           },
           "items" : {
             "type" : "array",
@@ -6002,7 +6004,7 @@
           "taxCurrencyCode" : {
             "type" : "string",
             "example" : "GBP",
-            "enum" : [ "UNDEFINED", "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP", "BYN", "BYR", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU", "CRC", "CUC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB", "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD", "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD", "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD", "LSL", "LTL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRO", "MRU", "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB", "RUR", "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLL", "SLE", "SOS", "SRD", "SSP", "STD", "STN", "SVC", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "USS", "UYI", "UYU", "UZS", "VEF", "VES", "VND", "VUV", "WST", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWL", "ZWG" ]
+            "enum" : [ "UNDEFINED", "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BOV", "BRL", "BSD", "BTN", "BWP", "BYN", "BYR", "BZD", "CAD", "CDF", "CHE", "CHF", "CHW", "CLF", "CLP", "CNY", "COP", "COU", "CRC", "CUC", "CUP", "CVE", "CZK", "DJF", "DKK", "DOP", "DZD", "EGP", "ERN", "ETB", "EUR", "FJD", "FKP", "GBP", "GEL", "GHS", "GIP", "GMD", "GNF", "GTQ", "GYD", "HKD", "HNL", "HRK", "HTG", "HUF", "IDR", "ILS", "INR", "IQD", "IRR", "ISK", "JMD", "JOD", "JPY", "KES", "KGS", "KHR", "KMF", "KPW", "KRW", "KWD", "KYD", "KZT", "LAK", "LBP", "LKR", "LRD", "LSL", "LTL", "LYD", "MAD", "MDL", "MGA", "MKD", "MMK", "MNT", "MOP", "MRO", "MRU", "MUR", "MVR", "MWK", "MXN", "MXV", "MYR", "MZN", "NAD", "NGN", "NIO", "NOK", "NPR", "NZD", "OMR", "PAB", "PEN", "PGK", "PHP", "PKR", "PLN", "PYG", "QAR", "RON", "RSD", "RUB", "RUR", "RWF", "SAR", "SBD", "SCR", "SDG", "SEK", "SGD", "SHP", "SLL", "SLE", "SOS", "SRD", "SSP", "STD", "STN", "SVC", "SWL", "SYP", "SZL", "THB", "TJS", "TMT", "TND", "TOP", "TRY", "TTD", "TWD", "TZS", "UAH", "UGX", "USD", "USN", "USS", "UYI", "UYU", "UZS", "VEF", "VES", "VND", "VUV", "WST", "XAF", "XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XCD", "XCG", "XDR", "XOF", "XPD", "XPF", "XPT", "XSU", "XTS", "XUA", "XXX", "YER", "ZAR", "ZMW", "ZWL", "ZWG" ]
           },
           "creationTime" : {
             "type" : "string",
@@ -6094,7 +6096,7 @@
             "type" : "string",
             "description" : "The source of a transaction",
             "example" : "MASTER_CARD",
-            "enum" : [ "BRITISH_BUSINESS_BANK_FEES", "CARD_FEE_CHARGE", "CASH_DEPOSIT", "CASH_DEPOSIT_CHARGE", "CASH_WITHDRAWAL", "CASH_WITHDRAWAL_CHARGE", "CHAPS", "CHEQUE", "CICS_CHEQUE", "CURRENCY_CLOUD", "DIRECT_CREDIT", "DIRECT_DEBIT", "DIRECT_DEBIT_DISPUTE", "INTERNAL_TRANSFER", "MASTER_CARD", "MASTERCARD_MONEYSEND", "MASTERCARD_CHARGEBACK", "MISSED_PAYMENT_FEE", "FASTER_PAYMENTS_IN", "FASTER_PAYMENTS_OUT", "FASTER_PAYMENTS_REVERSAL", "STRIPE_FUNDING", "INTEREST_PAYMENT", "NOSTRO_DEPOSIT", "OVERDRAFT", "OVERDRAFT_INTEREST_WAIVED", "FASTER_PAYMENTS_REFUND", "STARLING_PAY_STRIPE", "ON_US_PAY_ME", "LOAN_PRINCIPAL_PAYMENT", "LOAN_REPAYMENT", "LOAN_OVERPAYMENT", "LOAN_LATE_PAYMENT", "LOAN_FEE_PAYMENT", "LOAN_INTEREST_CHARGE", "SEPA_CREDIT_TRANSFER", "SEPA_DIRECT_DEBIT", "TARGET2_CUSTOMER_PAYMENT", "FX_TRANSFER", "ISS_PAYMENT", "STARLING_PAYMENT", "SUBSCRIPTION_CHARGE", "OVERDRAFT_FEE", "WITHHELD_TAX", "ERRORS_AND_OMISSIONS", "INTEREST_V2_PAYMENT" ]
+            "enum" : [ "BRITISH_BUSINESS_BANK_FEES", "CARD_FEE_CHARGE", "CASH_DEPOSIT", "CASH_DEPOSIT_CHARGE", "CASH_WITHDRAWAL", "CASH_WITHDRAWAL_CHARGE", "CHAPS", "CHEQUE", "CICS_CHEQUE", "CURRENCY_CLOUD", "DIRECT_CREDIT", "DIRECT_DEBIT", "DIRECT_DEBIT_DISPUTE", "INTERNAL_TRANSFER", "MASTER_CARD", "MASTERCARD_MONEYSEND", "MASTERCARD_CHARGEBACK", "MISSED_PAYMENT_FEE", "FASTER_PAYMENTS_IN", "FASTER_PAYMENTS_OUT", "FASTER_PAYMENTS_REVERSAL", "STRIPE_FUNDING", "INTEREST_PAYMENT", "NOSTRO_DEPOSIT", "OVERDRAFT", "OVERDRAFT_INTEREST_WAIVED", "FASTER_PAYMENTS_REFUND", "STARLING_PAY_STRIPE", "ON_US_PAY_ME", "LOAN_PRINCIPAL_PAYMENT", "LOAN_REFUND", "LOAN_REPAYMENT", "LOAN_OVERPAYMENT", "LOAN_LATE_PAYMENT", "LOAN_FEE_PAYMENT", "LOAN_INTEREST_CHARGE", "SEPA_CREDIT_TRANSFER", "SEPA_DIRECT_DEBIT", "TARGET2_CUSTOMER_PAYMENT", "FX_TRANSFER", "ISS_PAYMENT", "STARLING_PAYMENT", "SUBSCRIPTION_CHARGE", "OVERDRAFT_FEE", "WITHHELD_TAX", "ERRORS_AND_OMISSIONS", "MARKETING_REFERRALS_REWARD", "BUSINESS_REFERRALS_REWARD", "INTEREST_V2_PAYMENT" ]
           },
           "sourceSubType" : {
             "type" : "string",
@@ -7502,6 +7504,7 @@
         "type" : "object",
         "properties" : {
           "name" : {
+            "minLength" : 1,
             "type" : "string",
             "description" : "Name of the savings goal",
             "example" : "Trip to Paris"
@@ -7761,8 +7764,8 @@
           },
           "spendingSpaceType" : {
             "type" : "string",
-            "description" : "Spending Space Type",
-            "enum" : [ "SHOPPING", "CHILDCARE", "HELPING_OUT", "YOUNG_PERSON", "EXPENSE", "SPARE_CARD", "CHILDCARE_V2", "SHOPPING_V2", "SPARE" ]
+            "description" : "Spending Space Type. From 2026-10-19, SHOPPING, CHILDCARE and HELPING_OUT are replaced by CONNECTED, and YOUNG_PERSON is replaced by U16. SPARE_CARD, CHILDCARE_V2 and SHOPPING_V2 are removed on the same date (not currently returned). EXPENSE is unaffected.",
+            "enum" : [ "EXPENSE", "U16", "CONNECTED" ]
           },
           "state" : {
             "type" : "string",

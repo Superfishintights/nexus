@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def create_book_by_id_editions_wanted(id: int, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/book/{id}/editions/wanted.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/AddWantedEditionRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/book/{id}/editions/wanted.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/AddWantedEditionRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post(f"book/{quote_path(id)}/editions/wanted", params=params, body=body)

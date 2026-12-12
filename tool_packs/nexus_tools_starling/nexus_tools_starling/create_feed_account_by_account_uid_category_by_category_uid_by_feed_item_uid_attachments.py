@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Uploads an attachment to a feed item",
+    description="Uploads an attachment to a feed item. Supply content_base64 and content_type in body for binary uploads.",
     examples=[
         "load_tool(\"starling.create_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_attachments\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def create_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_attachments(account_uid: str, category_uid: str, feed_item_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /api/v2/feed/account/{accountUid}/category/{categoryUid}/{feedItemUid}/attachments."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.post(f"feed/account/{account_uid}/category/{category_uid}/{feed_item_uid}/attachments", body=body, params=params)

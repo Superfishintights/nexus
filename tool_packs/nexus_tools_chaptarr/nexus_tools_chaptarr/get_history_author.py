@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="GET /api/v1/history/author. Query params: authorId integer; bookId integer; eventType EntityHistoryEventType; includeAuthor boolean default false; includeBook boolean default false; mediaType string.",
+    description="GET /api/v1/history/author. Query params: authorId integer; bookId integer; eventType object; includeAuthor boolean default false; includeBook boolean default false; mediaType string.",
     examples=["load_tool(\"chaptarr.get_history_author\")(params={'authorId': 1, 'bookId': 1, 'eventType': 'value'})"],
     aliases=[],
     tool_class='read',
 )
 def get_history_author(params: Optional[Dict[str, Any]] = None) -> Any:
-    "GET /api/v1/history/author.\nPass query parameters in params using their API spelling. authorId integer; bookId integer; eventType EntityHistoryEventType; includeAuthor boolean default false; includeBook boolean default false; mediaType string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "GET /api/v1/history/author.\nPass query parameters in params using their API spelling. authorId integer; bookId integer; eventType object; includeAuthor boolean default false; includeBook boolean default false; mediaType string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.get('history/author', params=params)

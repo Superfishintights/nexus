@@ -79,7 +79,7 @@ def insert_calendar_entry(
 @register_tool(
     namespace="google_calendar",
     description="Patch one calendar-list entry for the authenticated user.",
-    examples=['load_tool("google_calendar.patch_calendar_entry")("primary", {"hidden": false})'],
+    examples=['load_tool("google_calendar.patch_calendar_entry")("primary", {"hidden": False})'],
     tool_class="write",
     aliases=[],
 )
@@ -100,7 +100,7 @@ def patch_calendar_entry(
 @register_tool(
     namespace="google_calendar",
     description="Replace one calendar-list entry for the authenticated user.",
-    examples=['load_tool("google_calendar.update_calendar_entry")("primary", {"selected": true})'],
+    examples=['load_tool("google_calendar.update_calendar_entry")("primary", {"selected": True})'],
     tool_class="write",
     aliases=[],
 )

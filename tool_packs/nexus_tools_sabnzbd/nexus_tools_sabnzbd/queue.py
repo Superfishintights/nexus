@@ -43,6 +43,7 @@ def get_queue(
     name="pause_queue",
     description="Pause the entire SABnzbd queue globally.",
     examples=["sabnzbd.pause_queue()"],
+    tool_class="write",
 )
 def pause_queue() -> Dict[str, Any]:
     data = get_client().call("pause")
@@ -54,6 +55,7 @@ def pause_queue() -> Dict[str, Any]:
     name="resume_queue",
     description="Resume the entire SABnzbd queue globally.",
     examples=["sabnzbd.resume_queue()"],
+    tool_class="write",
 )
 def resume_queue() -> Dict[str, Any]:
     data = get_client().call("resume")
@@ -98,6 +100,7 @@ def change_complete_action(action: str) -> Dict[str, Any]:
     name="sort_queue",
     description="Sort the SABnzbd queue by avg_age, name, remaining, or size in asc or desc order.",
     examples=["sabnzbd.sort_queue('avg_age', 'desc')"],
+    tool_class="write",
 )
 def sort_queue(sort: str, direction: str = "asc") -> Dict[str, Any]:
     data = get_client().call("queue", {"name": "sort", "sort": sort, "dir": direction})
@@ -174,6 +177,7 @@ def add_local_file(
     name="pause_job",
     description="Pause one SABnzbd queue job by nzo id.",
     examples=["sabnzbd.pause_job('SABnzbd_nzo_abc123')"],
+    tool_class="write",
 )
 def pause_job(nzo_id: str) -> Dict[str, Any]:
     data = get_client().call("queue", {"name": "pause", "value": nzo_id})
@@ -185,6 +189,7 @@ def pause_job(nzo_id: str) -> Dict[str, Any]:
     name="resume_job",
     description="Resume one SABnzbd queue job by nzo id.",
     examples=["sabnzbd.resume_job('SABnzbd_nzo_abc123')"],
+    tool_class="write",
 )
 def resume_job(nzo_id: str) -> Dict[str, Any]:
     data = get_client().call("queue", {"name": "resume", "value": nzo_id})
@@ -207,6 +212,7 @@ def delete_jobs(nzo_ids: str | Iterable[str], *, del_files: bool = False) -> Dic
     name="purge_queue",
     description="Remove all SABnzbd queue jobs, or only jobs matching search; optionally delete downloaded files.",
     examples=["sabnzbd.purge_queue(search='sample', del_files=True)"],
+    tool_class="destructive",
 )
 def purge_queue(*, search: Optional[str] = None, del_files: bool = False) -> Dict[str, Any]:
     data = get_client().call("queue", {"name": "purge", "search": search, "del_files": del_files})
@@ -218,6 +224,7 @@ def purge_queue(*, search: Optional[str] = None, del_files: bool = False) -> Dic
     name="move_job",
     description="Move a SABnzbd queue job above another job or to a numeric queue position.",
     examples=["sabnzbd.move_job('SABnzbd_nzo_a', 'SABnzbd_nzo_b')", "sabnzbd.move_job('SABnzbd_nzo_a', 2)"],
+    tool_class="write",
 )
 def move_job(nzo_id: str, destination: str | int) -> Dict[str, Any]:
     data = get_client().call("switch", {"value": nzo_id, "value2": destination})
@@ -273,6 +280,7 @@ def change_job_post_processing(nzo_id: str, pp: int) -> Dict[str, Any]:
     name="rename_job",
     description="Rename a SABnzbd queue job and optionally set its unpack password.",
     examples=["sabnzbd.rename_job('SABnzbd_nzo_abc123', 'New.Name', password='secret')"],
+    tool_class="write",
 )
 def rename_job(nzo_id: str, new_name: str, *, password: Optional[str] = None) -> Dict[str, Any]:
     data = get_client().call("queue", {"name": "rename", "value": nzo_id, "value2": new_name, "value3": password})
@@ -295,6 +303,7 @@ def get_job_files(nzo_id: str) -> Dict[str, Any]:
     name="move_job_files",
     description="Move files inside a SABnzbd queue job to top, bottom, up, or down.",
     examples=["sabnzbd.move_job_files('SABnzbd_nzo_abc123', ['SABnzbd_nzf_1'], 'top')"],
+    tool_class="write",
 )
 def move_job_files(
     nzo_id: str,
@@ -316,3 +325,13 @@ def move_job_files(
 def delete_job_files(nzo_id: str, nzf_ids: str | Iterable[str]) -> Dict[str, Any]:
     data = get_client().call("queue", {"name": "delete_nzf", "value": nzo_id, "value2": csv(nzf_ids)})
     return data if isinstance(data, dict) else {"data": data}
+
+
+@register_tool(
+    namespace="sabnzbd",
+    description="Cancel post-processing for the specified SABnzbd job IDs.",
+    examples=["sabnzbd.cancel_post_processing(['SABnzbd_nzo_example'])"],
+    tool_class="write",
+)
+def cancel_post_processing(nzo_ids: str | Iterable[str]) -> Any:
+    return get_client().call("cancel_pp", {"value": csv(nzo_ids)})

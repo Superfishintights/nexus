@@ -16,7 +16,7 @@ def test_qbittorrent_tools_are_ast_discoverable() -> None:
     specs = list(scan_package("nexus_tools_qbittorrent", package_path))
     names = {spec.name for spec in specs}
 
-    assert len(specs) == 91
+    assert len(specs) == 123
     assert "qbittorrent.app_get_version" in names
     assert "qbittorrent.torrent_add" in names
     assert "qbittorrent.torrent_delete" in names

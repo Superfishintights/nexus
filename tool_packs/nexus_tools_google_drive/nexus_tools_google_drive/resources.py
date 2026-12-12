@@ -43,10 +43,13 @@ class FilesResource:
             binary=True,
         )
 
-    def download(self, file_id: str, **params: Any) -> Any:
+    def download(self, file_id: str, *, revision_id: Optional[str] = None, **params: Any) -> Any:
+        path = f"files/{quote_segment(file_id)}"
+        if revision_id is not None:
+            path += f"/revisions/{quote_segment(revision_id)}"
         return self.client.request(
             "GET",
-            f"files/{quote_segment(file_id)}",
+            path,
             params=compact_dict({**params, "alt": "media"}),
             binary=True,
         )

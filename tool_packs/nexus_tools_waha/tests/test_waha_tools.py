@@ -29,7 +29,7 @@ class FakeClient:
 
 def test_get_messages_encodes_path_and_forwards_filters(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
 
     result = api.get_messages(
         "447700900123@c.us",
@@ -58,7 +58,7 @@ def test_get_messages_encodes_path_and_forwards_filters(monkeypatch):
 
 def test_send_text_only_includes_requested_optional_fields(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
 
     api.send_text("447700900123@c.us", "Hello", reply_to="msg-1", link_preview=False)
 
@@ -81,7 +81,7 @@ def test_send_text_only_includes_requested_optional_fields(monkeypatch):
 
 def test_list_chats_uses_live_gows_sort_field(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
 
     api.list_chats(limit=1)
 
@@ -116,7 +116,7 @@ def test_configured_timeout_is_parsed_and_invalid_value_uses_default(monkeypatch
 
 def test_qr_uses_control_client(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_control_client", lambda: fake)
+    monkeypatch.setattr(api, "get_control_client", lambda session="default": fake)
 
     api.get_qr("default")
 
@@ -132,7 +132,7 @@ def test_qr_uses_control_client(monkeypatch):
 
 def test_send_file_url_accepts_only_public_http_targets(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
     monkeypatch.setattr(
         api.socket,
         "getaddrinfo",
@@ -153,7 +153,7 @@ def test_send_file_url_rejects_private_or_non_http_targets(monkeypatch):
     monkeypatch.setattr(
         api.socket,
         "getaddrinfo",
-        lambda *args, **kwargs: [(2, 1, 6, "", ("192.168.1.10", 80))],
+        lambda *args, **kwargs: [(2, 1, 6, "", ("192.0.2.10", 80))],
     )
 
     for url in ("http://internal.example/file", "file:///etc/passwd"):
@@ -172,7 +172,7 @@ def test_send_file_url_rejects_private_or_non_http_targets(monkeypatch):
 
 def test_send_video_url_uses_inline_video_endpoint(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
     monkeypatch.setattr(
         api.socket,
         "getaddrinfo",
@@ -213,7 +213,7 @@ def test_send_video_url_rejects_private_or_non_http_targets(monkeypatch):
     monkeypatch.setattr(
         api.socket,
         "getaddrinfo",
-        lambda *args, **kwargs: [(2, 1, 6, "", ("192.168.1.10", 80))],
+        lambda *args, **kwargs: [(2, 1, 6, "", ("192.0.2.10", 80))],
     )
 
     for url in ("http://internal.example/video.mp4", "file:///tmp/video.mp4"):
@@ -281,7 +281,7 @@ def test_send_file_local_posts_direct_data_url(monkeypatch, tmp_path):
     source = tmp_path / "report.html"
     source.write_bytes(b"report")
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
 
     api.send_file_local(
         "447700900123@c.us",
@@ -312,7 +312,7 @@ def test_send_file_local_posts_direct_data_url(monkeypatch, tmp_path):
 
 def test_local_media_tools_use_inline_endpoints(monkeypatch, tmp_path):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
     image = tmp_path / "photo.jpg"
     image.write_bytes(b"jpg")
     video = tmp_path / "clip.mp4"
@@ -338,11 +338,11 @@ def test_local_uploads_require_exact_chat_id_and_matching_media_type(
     monkeypatch, tmp_path
 ):
     fake = FakeClient()
-    monkeypatch.setattr(api, "get_client", lambda: fake)
+    monkeypatch.setattr(api, "get_client", lambda session="default": fake)
     source = tmp_path / "file.bin"
     source.write_bytes(b"abc")
 
-    for chat_id in ("Jay", "447700900123", "all", "a b@c.us"):
+    for chat_id in ("Alex", "447700900123", "all", "a b@c.us"):
         try:
             api.send_file_local(chat_id, str(source))
         except ValueError:
@@ -386,7 +386,7 @@ def test_adapter_checks_live_transport_every_operation(monkeypatch):
 
 def test_group_and_lid_reads_preserve_live_identity_contract(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, 'get_client', lambda: fake)
+    monkeypatch.setattr(api, 'get_client', lambda session="default": fake)
     api.get_group('123@g.us')
     api.get_group_participants('123@g.us')
     api.get_phone_number_by_lid('123@lid')
@@ -398,7 +398,7 @@ def test_group_and_lid_reads_preserve_live_identity_contract(monkeypatch):
 
 def test_native_vote_and_quote_contract(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, 'get_client', lambda: fake)
+    monkeypatch.setattr(api, 'get_client', lambda session="default": fake)
     api.send_poll_vote('123@c.us', 'true_123@c.us_ABC', ['Harmless test'])
     api.reply_text('123@c.us', 'false_123@c.us_DEF', 'Reply')
     assert fake.calls[0][1:3] == ('/api/sendPollVote', {'session':'default','chatId':'123@c.us','pollMessageId':'true_123@c.us_ABC','votes':['Harmless test']})
@@ -408,7 +408,7 @@ def test_native_vote_and_quote_contract(monkeypatch):
 def test_presence_scope_validation_and_native_reaction(monkeypatch):
     fake = FakeClient()
     fake.request = lambda method, path, **kwargs: fake.calls.append((method, path, kwargs))
-    monkeypatch.setattr(api, 'get_client', lambda: fake)
+    monkeypatch.setattr(api, 'get_client', lambda session="default": fake)
     api.set_presence('offline')
     api.set_presence('typing', chat_id='123@c.us')
     api.set_reaction('true_123@c.us_ABC', '👍')
@@ -424,7 +424,7 @@ def test_presence_scope_validation_and_native_reaction(monkeypatch):
 
 def test_poll_context_options_and_action_id_survive_adapter_call(monkeypatch):
     fake = FakeClient()
-    monkeypatch.setattr(api, 'get_poll_client', lambda: fake)
+    monkeypatch.setattr(api, 'get_poll_client', lambda session="default": fake)
     result = api.send_poll('123@g.us','Test only',[{'id':'safe','text':'Safe test'}, {'id':'cancel','text':'Cancel test'}], action_id='migration-test')
     assert fake.calls[0][1] == '/send-poll'
     assert fake.calls[0][2]['context'] == {'actionId':'migration-test'}
@@ -436,7 +436,7 @@ def test_session_metadata_hides_webhook_secrets_without_mutating_upstream(monkey
     original = {'name':'default','status':'WORKING','config':{'webhooks':[{'url':'http://adapter/events','events':['message.any'],'hmac':{'key':'private-secret'},'customHeaders':[{'name':'Authorization','value':'Bearer private'}]}]}}
     fake = FakeClient()
     fake.get = lambda *args, **kwargs: original if args[0].endswith('/default') else [original]
-    monkeypatch.setattr(api, 'get_client', lambda: fake)
+    monkeypatch.setattr(api, 'get_client', lambda session="default": fake)
     single = api.get_session()
     multiple = api.list_sessions()
     assert single['config']['webhooks'][0]['hmac']['key'] == '[redacted]'

@@ -1,4 +1,5 @@
 import sys
+from dataclasses import replace
 import textwrap
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pytest
 from nexus import tool_catalog
 from nexus.runner import build_execution_globals
 from nexus.test_helpers import builtin_tool_packages, configure_tool_packages
-from nexus.tool_policy import ToolPolicy
+from nexus.tool_policy import ToolAccessError, ToolPolicy
 from nexus.tool_registry import clear_registry, ensure_tool_loaded, is_tool_loaded
 
 
@@ -96,21 +97,23 @@ def test_catalog_empty_by_default(
 
 def test_legacy_tools_alias_expands_to_local_tool_packs(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
+    names = ("nexus_tools_jira", "nexus_tools_example")
+    for name in names:
+        pack = tmp_path / name
+        package = pack / name
+        package.mkdir(parents=True)
+        (pack / "pyproject.toml").touch()
+        (package / "__init__.py").touch()
+    (tmp_path / "nexus_tools_incomplete").mkdir()
+    discover_local_tool_packages = tool_catalog.discover_local_tool_packages
+    monkeypatch.setattr(
+        tool_catalog, "discover_local_tool_packages", lambda: discover_local_tool_packages(tmp_path)
+    )
     monkeypatch.setenv(tool_catalog.TOOL_PACKAGES_ENV, "tools")
 
-    package_names = tool_catalog.get_tool_package_names()
-
-    expected_packages = {
-        root.name
-        for root in tool_catalog.LOCAL_TOOL_PACKS_ROOT.iterdir()
-        if root.name.startswith("nexus_tools_")
-        and (root / "pyproject.toml").is_file()
-        and (root / root.name / "__init__.py").is_file()
-    }
-    assert set(package_names) == expected_packages
-    assert package_names[:6] == builtin_tool_packages(include_starling=True)
-    assert len(package_names) == len(set(package_names))
+    assert tool_catalog.get_tool_package_names() == names
 
 
 def test_catalog_scans_without_import(dummy_tools: str) -> None:
@@ -206,6 +209,7 @@ def test_catalog_reports_nonfatal_problems(tmp_path: Path, monkeypatch: pytest.M
     assert catalog == {}
     assert any(problem.code == "syntax_error" for problem in problems)
     assert any(problem.code == "missing_package" for problem in problems)
+    assert tool_catalog.get_catalog_problems(refresh=True) == problems
 
 
 def test_namespace_metadata_is_read_statically_without_importing_package(
@@ -587,3 +591,41 @@ def test_builtin_catalog_matches_natural_language_tasks(
 
     assert matches, f"Expected matches for query: {query}"
     assert matches[0].name == expected
+
+
+def test_unknown_effect_and_loaded_alias_match_discovery(dummy_tools):
+    tools = tool_catalog.get_catalog(refresh=True)
+    grant = ToolPolicy(mode="restricted", allowed_classes=frozenset({"read"}))
+    assert tools["alpha"].class_inferred and tools["legacy_alpha"].class_inferred
+    assert tool_catalog.spec_to_dict(tools["alpha"], detail_level="full")["classInferred"]
+    assert not tool_catalog.filter_catalog(tools, policy=grant, allow_aliases=False)
+    clear_registry()
+    assert ensure_tool_loaded("legacy_alpha").class_inferred
+    for name in ("alpha", "legacy_alpha"):
+        with pytest.raises(ToolAccessError):
+            ensure_tool_loaded(name, policy=grant)
+    named = replace(grant, allowed_tools=frozenset({"alpha"}))
+    with pytest.raises(ToolAccessError):
+        ensure_tool_loaded("alpha", policy=named)
+    named = replace(named, allowed_classes=frozenset())
+    assert ensure_tool_loaded("alpha", policy=named).name == "alpha"
+    with pytest.raises(ToolAccessError):
+        ensure_tool_loaded("alpha", policy=replace(named, denied_tools=named.allowed_tools))
+
+
+def test_immutable_cache_retains_aliases_diagnostics_and_reloads_package_changes(dummy_tools, monkeypatch):
+    monkeypatch.setenv("NEXUS_CATALOG_IMMUTABLE", "1")
+    monkeypatch.setenv("NEXUS_TOOL_PACKAGES", "dummy_tools,missing_test_pack")
+    first = tool_catalog.get_catalog(refresh=True)
+    assert first["legacy_alpha"].signature == first["alpha"].signature
+    assert first["legacy_alpha"].alias_of == "alpha"
+    warnings = tool_catalog.get_catalog_diagnostics(refresh=True)
+    assert any("missing_test_pack" in item for item in warnings["warnings"])
+    assert first is tool_catalog.get_catalog(refresh=True)
+    assert tool_catalog.get_catalog_diagnostics() == warnings
+    monkeypatch.setenv("NEXUS_TOOL_PACKAGES", "dummy_tools")
+    assert tool_catalog.get_catalog_diagnostics() != warnings
+    assert tool_catalog.get_catalog() == first
+    assert tool_catalog.get_catalog() is not first
+    monkeypatch.setenv("NEXUS_CATALOG_IMMUTABLE", "0")
+    assert tool_catalog.get_catalog(refresh=True) is not tool_catalog.get_catalog(refresh=True)

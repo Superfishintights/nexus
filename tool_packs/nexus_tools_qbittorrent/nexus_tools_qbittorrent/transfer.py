@@ -109,3 +109,13 @@ def transfer_ban_peers(peers: str) -> Any:
     """Ban one or more peers globally. This blocks the supplied peers from connecting."""
     client = get_client()
     return client.post("transfer/banPeers", {"peers": peers})
+
+
+@register_tool(
+    namespace="qbittorrent",
+    description="Select normal speed limits with 0 or alternative speed limits with 1.",
+    examples=["qbittorrent.transfer_set_speed_limits_mode(...)"],
+    tool_class="write",
+)
+def transfer_set_speed_limits_mode(mode: int) -> Any:
+    return get_client().post("transfer/setSpeedLimitsMode", {"mode": mode})

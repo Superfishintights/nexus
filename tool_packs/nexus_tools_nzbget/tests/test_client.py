@@ -78,3 +78,21 @@ def test_rpc_error_object_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_requires_both_username_and_password() -> None:
     with pytest.raises(ValueError, match="both NZBGET_USERNAME and NZBGET_PASSWORD"):
         NZBGetClient(base_url="http://nzbget.local:6789", username="nzbget", password="")
+
+
+def test_feed_rpc_argument_order(monkeypatch):
+    from unittest.mock import Mock
+    from nexus_tools_nzbget import feeds
+
+    client = Mock()
+    monkeypatch.setattr(feeds, "get_client", lambda: client)
+    feeds.viewfeed(4, True)
+    client.call.assert_called_with("viewfeed", [4, True])
+    feeds.fetchfeed(5)
+    client.call.assert_called_with("fetchfeed", [5])
+    feeds.previewfeed(6, "feed", "https://example.test/rss", "filter", False, True,
+                      "books", 7, 8, "example", True, 9, "cache", "FeedFile")
+    client.call.assert_called_with("previewfeed", [
+        6, "feed", "https://example.test/rss", "filter", False, True,
+        "books", 7, 8, "example", True, 9, "cache", "FeedFile",
+    ])

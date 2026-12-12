@@ -8,6 +8,9 @@ PACKAGE_ROOT = PACK_ROOT / "nexus_tools_nzbget"
 
 
 DOCUMENTED_METHODS = {
+    "fetchfeed",
+    "viewfeed",
+    "previewfeed",
     "version",
     "shutdown",
     "reload",
@@ -86,3 +89,12 @@ def test_register_tool_metadata_is_literal_and_namespaced() -> None:
         for example in keywords["examples"].elts:
             assert isinstance(example, ast.Constant), function_name
             assert isinstance(example.value, str), function_name
+
+
+def test_program_control_metadata():
+    tools = _register_tool_decorators()
+    for name, wording in [("shutdown", "Shut down"), ("reload", "Reload")]:
+        args = {kw.arg: kw.value.value for kw in tools[name].keywords if isinstance(kw.value, ast.Constant)}
+        assert args["description"].startswith(wording)
+    for name, level in [("reload", "admin"), ("call", "admin"), ("pausedownload", "write"), ("editqueue", "destructive")]:
+        assert next(kw.value.value for kw in tools[name].keywords if kw.arg == "tool_class") == level

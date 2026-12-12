@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def update_series_by_series_id_narrators_preferred(series_id: int, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/series/{seriesId}/narrators/preferred.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/SeriesNarratorPreferenceRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/series/{seriesId}/narrators/preferred.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/SeriesNarratorPreferenceRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put(f"series/{quote_path(series_id)}/narrators/preferred", params=params, body=body)

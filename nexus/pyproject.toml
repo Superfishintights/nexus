@@ -4,23 +4,26 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexus-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "Nexus MCP core runtime and server"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "fastmcp>=3.4.7,<4",
+    "fastmcp==4.2.8",
     "pydantic>=2.0.0",
+    "mcp==2.3.0",
+    "httpx>=0.28,<1",
     "starlette>=0.45,<2",
     "uvicorn>=0.34,<1",
 ]
 
 [project.optional-dependencies]
+scoped = ["pydantic-monty==1.7.0"]
 test = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
 ]
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["nexus*"]
+[tool.setuptools]
+packages = ["nexus", "nexus.settings"]
+package-dir = {nexus = "."}

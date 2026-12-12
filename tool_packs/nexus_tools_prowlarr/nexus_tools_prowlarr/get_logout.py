@@ -18,6 +18,7 @@ from .client import get_client
         "load_tool(\"prowlarr.get_logout\")(...)",
     ],
     aliases=[],
+    tool_class="admin",
 )
 def get_logout(params: Optional[Dict[str, Any]] = None) -> Any:
     """GET /logout."""

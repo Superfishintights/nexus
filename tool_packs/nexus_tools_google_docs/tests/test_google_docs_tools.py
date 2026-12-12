@@ -139,7 +139,7 @@ def test_replace_all_text_builds_tabs_criteria(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(requests, "batch_update_document", fake_batch)
 
-    requests.replace_all_text("doc", "{{name}}", "Jay", match_case=False, tab_id="tab-1")
+    requests.replace_all_text("doc", "{{name}}", "Alex", match_case=False, tab_id="tab-1")
 
     assert calls == [
         (
@@ -148,7 +148,7 @@ def test_replace_all_text_builds_tabs_criteria(monkeypatch: pytest.MonkeyPatch) 
                 {
                     "replaceAllText": {
                         "containsText": {"text": "{{name}}", "matchCase": False},
-                        "replaceText": "Jay",
+                        "replaceText": "Alex",
                         "tabsCriteria": {"tabIds": ["tab-1"]},
                     }
                 }

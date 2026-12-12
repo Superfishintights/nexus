@@ -14,6 +14,7 @@ from .client import get_client
     name="call",
     description="Call a raw SABnzbd API mode with optional query parameters.",
     examples=["sabnzbd.call('queue', {'limit': 10})", "sabnzbd.call('version', include_api_key=False)"],
+    tool_class="admin",
 )
 def call(
     mode: str,
@@ -74,6 +75,7 @@ def restart() -> Dict[str, Any]:
     name="restart_repair",
     description="Restart SABnzbd and perform a queue repair.",
     examples=["sabnzbd.restart_repair()"],
+    tool_class="admin",
 )
 def restart_repair() -> Dict[str, Any]:
     data = get_client().call("restart_repair")
@@ -85,6 +87,7 @@ def restart_repair() -> Dict[str, Any]:
     name="pause_post_processing",
     description="Pause the SABnzbd post-processing queue.",
     examples=["sabnzbd.pause_post_processing()"],
+    tool_class="write",
 )
 def pause_post_processing() -> Dict[str, Any]:
     data = get_client().call("pause_pp")
@@ -96,6 +99,7 @@ def pause_post_processing() -> Dict[str, Any]:
     name="resume_post_processing",
     description="Resume the SABnzbd post-processing queue.",
     examples=["sabnzbd.resume_post_processing()"],
+    tool_class="write",
 )
 def resume_post_processing() -> Dict[str, Any]:
     data = get_client().call("resume_pp")
@@ -107,6 +111,7 @@ def resume_post_processing() -> Dict[str, Any]:
     name="fetch_rss_now",
     description="Fetch and process all SABnzbd RSS feeds immediately.",
     examples=["sabnzbd.fetch_rss_now()"],
+    tool_class="write",
 )
 def fetch_rss_now() -> Dict[str, Any]:
     data = get_client().call("rss_now")
@@ -118,6 +123,7 @@ def fetch_rss_now() -> Dict[str, Any]:
     name="scan_watched_now",
     description="Scan the SABnzbd watched folder immediately.",
     examples=["sabnzbd.scan_watched_now()"],
+    tool_class="write",
 )
 def scan_watched_now() -> Dict[str, Any]:
     data = get_client().call("watched_now")
@@ -129,6 +135,7 @@ def scan_watched_now() -> Dict[str, Any]:
     name="reset_quota",
     description="Reset the user-defined SABnzbd quota to zero.",
     examples=["sabnzbd.reset_quota()"],
+    tool_class="destructive",
 )
 def reset_quota() -> Dict[str, Any]:
     data = get_client().call("reset_quota")

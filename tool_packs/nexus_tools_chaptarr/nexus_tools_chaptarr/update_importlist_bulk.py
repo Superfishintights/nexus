@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def update_importlist_bulk(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/importlist/bulk.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/ImportListBulkResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/importlist/bulk.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/ImportListBulkResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put('importlist/bulk', params=params, body=body)

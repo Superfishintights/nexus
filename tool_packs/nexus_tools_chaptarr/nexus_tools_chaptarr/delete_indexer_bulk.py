@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='destructive',
 )
 def delete_indexer_bulk(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "DELETE /api/v1/indexer/bulk.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/IndexerBulkResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "DELETE /api/v1/indexer/bulk.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/IndexerBulkResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.delete('indexer/bulk', params=params, body=body)

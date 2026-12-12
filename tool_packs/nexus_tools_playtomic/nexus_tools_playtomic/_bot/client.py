@@ -13,6 +13,7 @@ from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
+from nexus.config import get_setting
 
 from .config import PlaytomicConfig
 
@@ -356,10 +357,12 @@ def _shorten_booking_urls(results: list[dict[str, Any]]) -> None:
             if isinstance(direct, str) and direct:
                 targets.append((slot, field, direct))
     urls = list(dict.fromkeys(direct for _, _, direct in targets))
-    api_url = os.environ.get("PADDY_LINKS_API_URL", "").strip().rstrip("/")
-    key_file = os.environ.get("PADDY_LINKS_API_KEY_FILE", "").strip()
-    if not urls or not api_url or not key_file:
+    api_url = (get_setting("PADDY_LINKS_API_URL") or "").strip().rstrip("/")
+    key_file = (get_setting("PADDY_LINKS_API_KEY_FILE") or "").strip()
+    public_host = (get_setting("PADDY_LINKS_PUBLIC_HOST") or "").strip()
+    if not urls or not api_url or not key_file or not re.fullmatch(r"[A-Za-z0-9.-]+", public_host):
         return
+    allowed = re.compile(r"https://" + re.escape(public_host) + r"/b/[A-Za-z0-9_-]{10,12}")
     try:
         key = Path(key_file).read_text(encoding="utf-8").strip()
         if not key:
@@ -379,7 +382,7 @@ def _shorten_booking_urls(results: list[dict[str, Any]]) -> None:
         return
     for slot, field, direct in targets:
         short = links.get(direct)
-        if isinstance(short, str) and re.fullmatch(r"https://paddy\.hackerman\.guru/b/[A-Za-z0-9_-]{10,12}", short):
+        if isinstance(short, str) and allowed.fullmatch(short):
             slot[field] = short
 
 

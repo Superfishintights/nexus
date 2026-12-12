@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from typing import Any, Dict, Optional, Union
 
 from nexus.config import get_setting
@@ -83,10 +85,11 @@ class ProwlarrClient:
         endpoint: str,
         params: Optional[Dict[str, Any]] = None,
         *,
+        body: Optional[Any] = None,
         api_path: Optional[str] = None,
     ) -> Any:
         """Make a DELETE request to the Prowlarr API."""
-        return self._request("DELETE", endpoint, params=params, api_path=api_path)
+        return self._request("DELETE", endpoint, params=params, body=body, api_path=api_path)
 
     def head(
         self,
@@ -144,38 +147,55 @@ class ProwlarrClient:
                 url += f"?{urllib.parse.urlencode(query_params, doseq=True)}"
 
         headers = {
-            "X-Api-Key": self.api_key,
             "Accept": "application/json",
             "Content-Type": "application/json",
             "User-Agent": DEFAULT_USER_AGENT,
         }
 
         data = None
-        if body is not None:
+        if method == "POST" and endpoint == "system/backup/restore/upload":
+            if not isinstance(body, dict) or not isinstance(body.get("backup_base64"), str) or not body["backup_base64"]:
+                raise ValueError("Supply the backup ZIP as body={'backup_base64': '<base64 data>'}")
+            archive = base64.b64decode(body["backup_base64"], validate=True)
+            boundary = uuid.uuid4().hex
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+            preamble = (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="file"; filename="backup.zip"\r\n'
+                "Content-Type: application/zip\r\n\r\n"
+            )
+            data = preamble.encode("ascii") + archive + f"\r\n--{boundary}--\r\n".encode("ascii")
+        elif method == "POST" and endpoint == "login" and api_path == "":
+            if not isinstance(body, dict):
+                raise ValueError("Supply username and password as form fields in body")
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            data = urllib.parse.urlencode(body).encode("utf-8")
+        elif body is not None:
             data = json.dumps(body).encode("utf-8")
 
         try:
             request = urllib.request.Request(url, data=data, headers=headers, method=method)
+            request.add_unredirected_header("X-Api-Key", self.api_key)
             with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
-                raw_data = response.read()
-                if not raw_data:
+                raw = response.read()
+                if not raw:
                     return None
-                response_data = raw_data.decode(
-                    response.headers.get_content_charset() or "utf-8"
-                )
-
-                content_type = response.headers.get("Content-Type", "").lower()
-                if "json" in content_type:
-                    try:
-                        return json.loads(response_data)
-                    except json.JSONDecodeError:
-                        return response_data
-
+                content_type = response.headers.get("Content-Type", "")
+                media_type = content_type.partition(";")[0].lower().strip() if isinstance(content_type, str) else ""
+                if media_type.startswith(("image/", "audio/", "video/", "font/")) or media_type in {
+                    "application/octet-stream", "application/zip", "application/x-bittorrent",
+                }:
+                    return {
+                        "encoding": "base64",
+                        "data": base64.b64encode(raw).decode("ascii"),
+                        "content_type": content_type,
+                        "size_bytes": len(raw),
+                    }
+                text = raw.decode(response.headers.get_content_charset() or "utf-8")
                 try:
-                    return json.loads(response_data)
+                    return json.loads(text)
                 except json.JSONDecodeError:
-                    return response_data
-
+                    return text
         except urllib.error.HTTPError as exc:
             error_body = exc.read().decode("utf-8") if exc.fp else "No error details"
             raise Exception(f"HTTP {exc.code}: {exc.reason}. Details: {error_body}") from exc

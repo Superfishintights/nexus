@@ -14,6 +14,7 @@ from .client import get_client
     description="Read the currently loaded NZBGet configuration from memory.",
     examples=['load_tool("nzbget.config")()'],
     aliases=[],
+    tool_class="admin",
 )
 def config() -> List[Dict[str, Any]]:
     """RPC signature: struct[] config()."""
@@ -25,6 +26,7 @@ def config() -> List[Dict[str, Any]]:
     description="Read NZBGet configuration from disk without changing settings.",
     examples=['load_tool("nzbget.loadconfig")()'],
     aliases=[],
+    tool_class="admin",
 )
 def loadconfig() -> List[Dict[str, Any]]:
     """RPC signature: struct[] loadconfig()."""
@@ -36,6 +38,7 @@ def loadconfig() -> List[Dict[str, Any]]:
     description="Save NZBGet configuration options to disk; this changes persisted server settings.",
     examples=['load_tool("nzbget.saveconfig")([{"Name": "ControlPort", "Value": "6789"}])'],
     aliases=[],
+    tool_class="admin",
 )
 def saveconfig(options: List[Dict[str, Any]]) -> bool:
     """RPC signature: bool saveconfig(struct[] Options)."""

@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="DELETE /api/v1/author/editor Request body: AuthorEditorResource.",
-    examples=["load_tool(\"chaptarr.delete_author_editor\")(body=...)"],
+    description="DELETE /api/v1/author/editor. Query params: mediaType string. Request body: AuthorEditorResource.",
+    examples=["load_tool(\"chaptarr.delete_author_editor\")(params={'mediaType': 'value'}, body=...)"],
     aliases=[],
     tool_class='destructive',
 )
 def delete_author_editor(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "DELETE /api/v1/author/editor.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/AuthorEditorResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "DELETE /api/v1/author/editor.\nPass query parameters in params using their API spelling. mediaType string.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/AuthorEditorResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.delete('author/editor', params=params, body=body)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import mimetypes
 import os
@@ -54,12 +55,13 @@ class QBittorrentClient:
         pwd = password or self.password
         if not user or not pwd:
             raise ValueError("username and password are required")
-        text, headers = self._request_raw(
+        raw, headers = self._request_raw(
             "POST",
             "auth/login",
             form={"username": user, "password": pwd},
             authenticated=False,
         )
+        text = raw.decode("utf-8")
         sid_cookie = _extract_sid_cookie_from_headers(headers)
         if sid_cookie:
             self._sid_cookie_name, self._sid = sid_cookie
@@ -111,7 +113,7 @@ class QBittorrentClient:
         body: Optional[bytes] = None,
         content_type: Optional[str] = None,
     ) -> Any:
-        text, headers = self._request_raw(
+        raw, headers = self._request_raw(
             method,
             endpoint,
             params=params,
@@ -120,9 +122,17 @@ class QBittorrentClient:
             content_type=content_type,
             authenticated=True,
         )
-        if text == "":
+        if not raw:
             return None
         response_type = headers.get("Content-Type", "").lower()
+        if "application/x-bittorrent" in response_type:
+            return {
+                "encoding": "base64",
+                "data": base64.b64encode(raw).decode("ascii"),
+                "size_bytes": len(raw),
+                "content_type": "application/x-bittorrent",
+            }
+        text = raw.decode(headers.get_content_charset() or "utf-8")
         if "json" in response_type:
             return json.loads(text)
         try:
@@ -141,7 +151,7 @@ class QBittorrentClient:
         content_type: Optional[str] = None,
         authenticated: bool,
         retry_login: bool = True,
-    ) -> Tuple[str, Mapping[str, str]]:
+    ) -> Tuple[bytes, Mapping[str, str]]:
         if authenticated and not self._sid:
             self.login()
 
@@ -167,9 +177,7 @@ class QBittorrentClient:
         try:
             request = urllib.request.Request(url, data=data, headers=headers, method=method)
             with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
-                raw = response.read()
-                charset = response.headers.get_content_charset() or "utf-8"
-                return raw.decode(charset), response.headers
+                return response.read(), response.headers
         except urllib.error.HTTPError as exc:
             if authenticated and exc.code == 403 and retry_login:
                 self._sid = None

@@ -19,6 +19,9 @@ from fastmcp.client.transports import StdioTransport
 
 
 GATEWAY_TOOLS = {
+    "batch_read",
+    "invoke_tool",
+    "list_available_tools",
     "get_tool",
     "list_tool_namespaces",
     "run_code",
@@ -122,7 +125,14 @@ async def benchmark_warm(client: Client, warmups: int, iterations: int) -> dict[
         )
         return payload["result"]
 
+    async def compact_search() -> int:
+        payload = parse_tool_result(
+            await client.call_tool("search_tools", {"query": "sonarr", "compact": True, "limit": 10})
+        )
+        return len(payload["tools"])
+
     cases = {
+        "compact_search": compact_search,
         "list_tools": list_tools,
         "list_tool_namespaces": list_namespaces,
         "search_tools_all_names": search_all,
@@ -227,7 +237,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         http_surface = await inspect_surface(client)
         http_warm = await benchmark_warm(client, args.warmups, args.warm_iterations)
 
-    expected_tools = sorted(GATEWAY_TOOLS)
+    expected_tools = sorted(GATEWAY_TOOLS | ({"run_scoped"} if "run_scoped" in http_surface["tool_names"] else set()))
     parity = {
         "gateway_tools": stdio_surface["tool_names"] == http_surface["tool_names"] == expected_tools,
         "namespace_payload": stdio_surface["namespaces"] == http_surface["namespaces"],

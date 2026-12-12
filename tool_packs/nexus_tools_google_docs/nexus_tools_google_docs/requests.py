@@ -81,7 +81,7 @@ def insert_text(
 @register_tool(
     namespace="google_docs",
     description="Replace all matching text in a Google Docs document.",
-    examples=["load_tool('google_docs.replace_all_text')('DOC_ID', '{{name}}', 'Jay')"],
+    examples=["load_tool('google_docs.replace_all_text')('DOC_ID', '{{name}}', 'Alex')"],
     tool_class="destructive",
     aliases=[],
 )

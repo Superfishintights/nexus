@@ -44,6 +44,10 @@ status/sync/lock, find/read/secret/TOTP, typed item creation and updates, custom
 fields, folders, collections, archive/restore/delete, attachments, and the
 allowlisted secret command helper.
 
+Archiving and filtering archived items require a Bitwarden CLI with the
+`archive` command. The pack checks CLI help before opening a session for
+these operations. Archive and restore report the item ID on success.
+
 ## Validation
 
 ```bash

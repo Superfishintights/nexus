@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="GET /api/v1/book/lookup. Query params: term string; mediaType string.",
+    description="GET /api/v1/book/lookup. Query params: term string required; mediaType string.",
     examples=["load_tool(\"chaptarr.get_book_lookup\")(params={'term': 'value', 'mediaType': 'value'})"],
     aliases=[],
     tool_class='read',
 )
 def get_book_lookup(params: Optional[Dict[str, Any]] = None) -> Any:
-    "GET /api/v1/book/lookup.\nPass query parameters in params using their API spelling. term string; mediaType string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "GET /api/v1/book/lookup.\nPass query parameters in params using their API spelling. term string required; mediaType string.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.get('book/lookup', params=params)

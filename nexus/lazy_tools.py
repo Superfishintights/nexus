@@ -7,15 +7,19 @@ the runner execution globals. Tool dicts are generated on demand and cached.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import cached_property
 from typing import Any, Dict, List, Tuple
 
+from . import tool_policy
 from .tool_catalog import (
     ToolSpec,
     discoverable_specs,
     filter_catalog,
     get_catalog_diagnostics,
+    namespace_counts,
     resolve_tool_request,
     search_specs,
+    search_specs_page,
     spec_to_dict,
 )
 from .tool_policy import ToolPolicy
@@ -35,6 +39,7 @@ def _tool_info_to_dict(info: ToolInfo, *, detail_level: str) -> Dict[str, Any]:
     )
     if detail_level == "full":
         base["description"] = info.description
+        base["batchRead"] = False
         base["examples"] = list(info.examples)
     return base
 
@@ -58,20 +63,28 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
         self._raw_catalog = dict(catalog)
         self._policy = policy
         self._allow_aliases = not bool(policy and policy.is_restricted)
-        self._catalog = filter_catalog(
+        self._cache: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+    @cached_property
+    def _catalog(self) -> Dict[str, ToolSpec]:
+        # Single-tool lookups already resolve and authorize the requested spec.
+        # Defer filtering the whole catalog until enumeration or discovery.
+        return filter_catalog(
             self._raw_catalog,
-            policy=policy,
+            policy=self._policy,
             allow_aliases=self._allow_aliases,
         )
-        self._discoverable_names = tuple(
+
+    @cached_property
+    def _discoverable_names(self) -> Tuple[str, ...]:
+        return tuple(
             spec.name
             for spec in discoverable_specs(
                 self._catalog.values(),
-                catalog=dict(self._catalog),
-                policy=policy,
+                catalog=self._catalog,
+                policy=self._policy,
             )
         )
-        self._cache: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
     def __iter__(self):
         return iter(self._discoverable_names)
@@ -116,6 +129,8 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
                 tool_dict["description"] = info.description
                 tool_dict["examples"] = list(info.examples)
 
+        if detail_level == "full":
+            tool_dict["batchRead"] = tool_policy.is_batch_read(spec.name, spec)
         self._cache[cache_key] = tool_dict
         return tool_dict
 
@@ -124,8 +139,12 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
         query: str,
         limit: int = 20,
         detail_level: str = "summary",
+        *,
+        namespace: str | None = None,
+        tool_class: str | None = None,
+        offset: int = 0,
     ) -> List[Dict[str, Any]]:
-        """Search within this catalog snapshot."""
+        """Search this snapshot, optionally within an exact namespace and class."""
 
         specs = search_specs(
             self._catalog.values(),
@@ -133,8 +152,69 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
             limit=limit,
             policy=self._policy,
             catalog=self._catalog,
+            namespace=namespace,
+            tool_class=tool_class,
+            offset=offset,
         )
         return [self._spec_to_tool_dict(spec, detail_level=detail_level) for spec in specs]
+
+    def search_page(
+        self,
+        query: str = "",
+        limit: int = 20,
+        detail_level: str = "summary",
+        *,
+        namespace: str | None = None,
+        tool_class: str | None = None,
+        offset: int = 0,
+        compact: bool = False,
+    ) -> Dict[str, Any]:
+        """Page through tools. Compact hits omit signatures. Use get_tool before calling."""
+
+        page = search_specs_page(
+            self._catalog.values(),
+            query,
+            limit=limit,
+            offset=offset,
+            namespace=namespace,
+            tool_class=tool_class,
+            policy=self._policy,
+            catalog=self._catalog,
+        )
+        if compact:
+            hits = []
+            for spec in page.specs:
+                text = spec.description.partition("\n")[0]
+                hits.append({
+                    "name": spec.name,
+                    "toolClass": spec.tool_class,
+                    "description": text[:96] + ("…" if len(text) > 96 else ""),
+                })
+        else:
+            hits = [
+                self._spec_to_tool_dict(spec, detail_level=detail_level)
+                for spec in page.specs
+            ]
+        return {
+            "query": query,
+            "namespace": namespace,
+            "toolClass": tool_class,
+            "detailLevel": "compact" if compact else detail_level,
+            "totalMatches": page.total_matches,
+            "returnedCount": len(page.specs),
+            "offset": page.offset,
+            "limit": page.limit,
+            "hasMore": page.next_offset is not None,
+            "nextOffset": page.next_offset,
+            "tools": hits,
+        }
+
+    def namespaces(self) -> List[Dict[str, Any]]:
+        """Count discoverable tools by namespace and class under the active policy."""
+
+        return namespace_counts(
+            self._catalog.values(), policy=self._policy, catalog=self._catalog
+        )
 
     def get_tool(self, name: str, detail_level: str = "full") -> Dict[str, Any]:
         """Return metadata for a single tool, falling back to loaded-only tools."""

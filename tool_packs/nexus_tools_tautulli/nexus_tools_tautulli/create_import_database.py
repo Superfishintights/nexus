@@ -17,6 +17,7 @@ from .client import get_client
         "load_tool(\"tautulli.create_import_database\")(...)",
     ],
     aliases=[],
+    tool_class="admin",
 )
 def create_import_database(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /api/v2/import_database."""

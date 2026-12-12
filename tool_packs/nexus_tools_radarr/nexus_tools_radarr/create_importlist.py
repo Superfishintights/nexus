@@ -12,13 +12,28 @@ from .client import get_client
 
 @register_tool(
     namespace="radarr",
-    description="POST /api/v3/importlist",
+    description="Create a persistent Radarr import-list configuration. Supply body with a non-empty name and provider fields from radarr.get_importlist_schema; use verified root folder and quality profile settings and an explicit searchOnAdd preference. Check provider support before creating: modern native IMDb providers reject ls list IDs.",
     examples=[
-        "load_tool(\"radarr.create_importlist\")(...)",
+        'load_tool("radarr.get_importlist_schema")()',
+        'load_tool("radarr.create_importlist")(body={"name": "My IMDb watchlist", "implementation": "IMDbListImport", "configContract": "IMDbListSettings", "enabled": True, "enableAuto": True, "rootFolderPath": "/movies", "qualityProfileId": 1, "monitor": "movieOnly", "minimumAvailability": "released", "searchOnAdd": False, "fields": [{"name": "listId", "value": "ur12345678"}], "tags": []})',
     ],
     aliases=[],
 )
 def create_importlist(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    """POST /api/v3/importlist."""
+    """POST /api/v3/importlist with a complete provider configuration.
+
+    Read the live provider schema before building ``body``. Required settings
+    include the top-level ``name``, provider ``implementation`` and
+    ``configContract``, provider-specific ``fields``, and verified library
+    destination and quality profile. The example IDs and path are illustrative;
+    obtain actual choices from ``get_rootfolder`` and ``get_qualityprofile``.
+    Set ``searchOnAdd`` explicitly according to the request.
+
+    This saves a recurring list source, not a one-time import of movie IDs.
+    A supplied IMDb URL does not establish support: current native IMDb
+    providers accept user watchlists (``ur...``), top250 and popular, but reject
+    custom list IDs (``ls...``). Check the live schema and provider test first.
+    ``create_importlist_test`` validates the same body without saving the list.
+    """
     client = get_client()
     return client.post('importlist', body=body, params=params)

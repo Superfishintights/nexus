@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="GET /api/v1/ignored. Query params: page integer default 1; pageSize integer default 10; sortKey string; sortDirection SortDirection.",
+    description="GET /api/v1/ignored. Query params: page integer default 1; pageSize integer default 10; sortKey string; sortDirection object.",
     examples=["load_tool(\"chaptarr.get_ignored\")(params={'page': 1, 'pageSize': 10, 'sortKey': 'value'})"],
     aliases=[],
     tool_class='read',
 )
 def get_ignored(params: Optional[Dict[str, Any]] = None) -> Any:
-    "GET /api/v1/ignored.\nPass query parameters in params using their API spelling. page integer default 1; pageSize integer default 10; sortKey string; sortDirection SortDirection.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "GET /api/v1/ignored.\nPass query parameters in params using their API spelling. page integer default 1; pageSize integer default 10; sortKey string; sortDirection object.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.get('ignored', params=params)

@@ -13,11 +13,10 @@ from .client import get_client
 
 @register_tool(
     namespace="prowlarr",
-    description="POST /login. State-changing: creates, starts, tests, restores, searches, or triggers the requested Prowlarr operation.",
-    examples=[
-        "load_tool(\"prowlarr.create_login\")(...)",
-    ],
+    description="Submit the Prowlarr login form with username, password and optional rememberMe in body. Browser sessions are not retained.",
+    examples=['load_tool("prowlarr.create_login")(body={"username": username, "password": password})'],
     aliases=[],
+    tool_class="admin",
 )
 def create_login(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /login."""

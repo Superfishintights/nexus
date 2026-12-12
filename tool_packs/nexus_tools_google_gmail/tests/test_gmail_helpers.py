@@ -38,6 +38,8 @@ EXPECTED_TOOL_CLASSES = {
     "get_thread": "read",
     "get_thread_text": "read",
     "get_vacation": "read",
+    "import_message": "write",
+    "insert_message": "write",
     "list_drafts": "read",
     "list_filters": "read",
     "list_forwarding_addresses": "read",
@@ -99,6 +101,23 @@ class GmailHelperTests(unittest.TestCase):
         encoded = encode_base64url(b"hello?")
         self.assertNotIn("=", encoded)
         self.assertEqual(decode_base64url(encoded), b"hello?")
+
+    def test_mailbox_migration_uses_import_and_insert_routes(self) -> None:
+        raw = encode_base64url(b"Subject: Fixture\r\n\r\nHello")
+        with mock.patch.object(messages, "gmail_request") as request:
+            messages.import_message(raw, label_ids=["Label_1"], process_for_calendar=False)
+            messages.insert_message(raw, internal_date_source="dateHeader")
+        self.assertEqual(request.call_args_list, [
+            mock.call(
+                "users/me/messages/import", method="POST",
+                params={"internalDateSource": None, "processForCalendar": False},
+                payload={"raw": raw, "labelIds": ["Label_1"]},
+            ),
+            mock.call(
+                "users/me/messages", method="POST", params={"internalDateSource": "dateHeader"},
+                payload={"raw": raw},
+            ),
+        ])
 
     def test_user_path_quotes_segments(self) -> None:
         self.assertEqual(user_path("me@example.com", "messages/a b"), "users/me@example.com/messages/a b")

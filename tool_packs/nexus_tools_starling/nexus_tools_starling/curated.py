@@ -260,13 +260,32 @@ def _fetch_feed_items(
     }
     raw_items: List[Dict[str, Any]] = []
     if settled_only:
-        payload = client.get(
-            f"feed/account/{account_uid}/settled-transactions-between",
-            params=params,
-        ) or {}
-        raw_items = [
-            item for item in (payload.get("feedItems") or []) if isinstance(item, dict)
-        ]
+        # Settlement time is account-wide. Keep that time basis for long ranges.
+        window_start = start_value
+        seen_settled_ids: set[str] = set()
+        while True:
+            window_end = window_start + min(end_value - window_start, timedelta(days=365))
+            payload = client.get(
+                f"feed/account/{account_uid}/settled-transactions-between",
+                params={
+                    "minTransactionTimestamp": _isoformat(window_start),
+                    "maxTransactionTimestamp": _isoformat(window_end),
+                },
+            ) or {}
+            for item in payload.get("feedItems") or []:
+                if not isinstance(item, dict):
+                    continue
+                if category_uid and item.get("categoryUid") != category_uid:
+                    continue
+                uid = item.get("feedItemUid")
+                if uid and uid in seen_settled_ids:
+                    continue
+                if uid:
+                    seen_settled_ids.add(uid)
+                raw_items.append(item)
+            if window_end == end_value:
+                break
+            window_start = window_end
     else:
         if not category_uid:
             raise StarlingValidationError("category_uid is required for non-settled feed queries")
@@ -954,7 +973,7 @@ def get_spending_timeseries(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid if settled_only else context["category_uid"],
         start_value=start_value,
         end_value=end_value,
         settled_only=settled_only,
@@ -1006,7 +1025,7 @@ def summarize_transactions(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid if settled_only else context["category_uid"],
         start_value=start_value,
         end_value=end_value,
         settled_only=settled_only,
@@ -1034,7 +1053,7 @@ def summarize_transactions(
 
 @register_tool(
     namespace="starling",
-    description="Summarize balances across Starling spending spaces and savings goals. The public API does not expose per-transaction space history.",
+    description="Summarize balances across Starling spending spaces and savings goals. Use query_feed_items_by_category_between for space transactions.",
     examples=[
         'load_tool("starling.summarize_spending_by_space")()',
     ],
@@ -1044,7 +1063,7 @@ def summarize_spending_by_space(account_uid: Optional[str] = None) -> Dict[str, 
     overview = get_spaces_overview(account_uid=account_uid)
     overview["operation"] = "starling.summarize_spending_by_space"
     overview["warnings"].append(
-        "The public Starling personal API exposes current space balances but not per-transaction space allocations."
+        "For transaction history, pass the space or savings goal UID as category_uid to query_feed_items_by_category_between."
     )
     return overview
 
@@ -1070,7 +1089,7 @@ def summarize_spending_by_category(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
         start_value=start_value,
         end_value=end_value,
         settled_only=True,
@@ -1129,7 +1148,7 @@ def summarize_cashflow(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
         start_value=start_value,
         end_value=end_value,
         settled_only=True,
@@ -1195,7 +1214,7 @@ def compare_months(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
         start_value=start_value,
         end_value=end_value,
         settled_only=True,
@@ -1246,7 +1265,7 @@ def detect_recurring_outflows(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
         start_value=start_value,
         end_value=end_value,
         settled_only=True,
@@ -1296,7 +1315,7 @@ def detect_unusual_transactions(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
         start_value=start_value,
         end_value=end_value,
         settled_only=True,
@@ -1370,7 +1389,7 @@ def forecast_month_end_spend(
     items = _fetch_feed_items(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
         start_value=month_start,
         end_value=now,
         settled_only=True,
@@ -1417,7 +1436,7 @@ def forecast_next_30_days(
     forecast = _forecast_next_30_days_data(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
     )
     return _envelope(
         "starling.forecast_next_30_days",
@@ -1458,7 +1477,7 @@ def get_cashflow_risk_report(
     forecast = _forecast_next_30_days_data(
         client,
         account_uid=context["account_uid"],
-        category_uid=context["category_uid"],
+        category_uid=category_uid,
     )
     effective_balance_minor_units = _minor_units(balance.get("effectiveBalance"))
     projected_end_minor_units = effective_balance_minor_units + forecast["projected_net_minor_units"]
@@ -1660,6 +1679,7 @@ def add_money_to_savings_goal(
 @register_tool(
     namespace="starling",
     description="Withdraw money from a Starling savings goal using an immediate transfer.",
+    tool_class="write",
     examples=[
         'load_tool("starling.withdraw_money_from_savings_goal")(savings_goal_uid="...", amount_minor_units=5000)',
     ],
@@ -1786,6 +1806,7 @@ def create_or_update_standing_order(
 @register_tool(
     namespace="starling",
     description="Cancel a Starling standing order. Signed endpoint support must be configured in the shared client.",
+    tool_class="destructive",
     examples=[
         'load_tool("starling.cancel_standing_order")(payment_order_uid="...")',
     ],

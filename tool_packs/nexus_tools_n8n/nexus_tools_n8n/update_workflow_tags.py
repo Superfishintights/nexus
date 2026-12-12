@@ -21,4 +21,4 @@ def update_workflow_tags(workflow_id: str, tag_ids: List[str]) -> Dict[str, Any]
         Dictionary containing the updated workflow tags.
     """
     client = get_client()
-    return client._make_request(f"workflows/{workflow_id}/tags", method="PUT", data=tag_ids)
+    return client._make_request(f"workflows/{workflow_id}/tags", method="PUT", data=[{"id": tag_id} for tag_id in tag_ids])

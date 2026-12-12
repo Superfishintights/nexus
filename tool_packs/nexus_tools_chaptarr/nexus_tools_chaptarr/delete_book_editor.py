@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='destructive',
 )
 def delete_book_editor(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "DELETE /api/v1/book/editor.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/BookEditorResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "DELETE /api/v1/book/editor.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/BookEditorResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.delete('book/editor', params=params, body=body)

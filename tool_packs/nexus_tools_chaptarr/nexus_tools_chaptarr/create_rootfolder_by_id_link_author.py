@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def create_rootfolder_by_id_link_author(id: int, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/rootfolder/{id}/link-author.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/LinkAuthorRequest\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/rootfolder/{id}/link-author.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/LinkAuthorRequest\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post(f"rootfolder/{quote_path(id)}/link-author", params=params, body=body)

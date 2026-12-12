@@ -13,12 +13,12 @@ from .client import get_client
 
 @register_tool(
     namespace="chaptarr",
-    description="GET /api/v1/book/buckets. Query params: includeUnmonitored boolean default true; sortKey string default \"title\"; sortDirection string default \"ASC\"; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean.",
+    description="GET /api/v1/book/buckets. Query params: includeUnmonitored boolean default true; sortKey string default \"title\"; sortDirection string default \"ASC\"; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean; library boolean.",
     examples=["load_tool(\"chaptarr.get_book_buckets\")(params={'includeUnmonitored': True, 'sortKey': 'title', 'sortDirection': 'ASC'})"],
     aliases=[],
     tool_class='read',
 )
 def get_book_buckets(params: Optional[Dict[str, Any]] = None) -> Any:
-    "GET /api/v1/book/buckets.\nPass query parameters in params using their API spelling. includeUnmonitored boolean default true; sortKey string default \"title\"; sortDirection string default \"ASC\"; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "GET /api/v1/book/buckets.\nPass query parameters in params using their API spelling. includeUnmonitored boolean default true; sortKey string default \"title\"; sortDirection string default \"ASC\"; mediaType string; downloaded boolean; monitored boolean; missing boolean; wanted boolean; library boolean.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.get('book/buckets', params=params)

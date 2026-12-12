@@ -18,7 +18,7 @@ from .client import get_client
     ],
     aliases=[],
 )
-def delete_movie_editor(params: Optional[Dict[str, Any]] = None) -> Any:
+def delete_movie_editor(params: Optional[Dict[str, Any]] = None, *, body: Optional[Any] = None) -> Any:
     """DELETE /api/v3/movie/editor."""
     client = get_client()
-    return client.delete('movie/editor', params=params)
+    return client.delete('movie/editor', params=params, body=body)

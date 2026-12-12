@@ -39,10 +39,6 @@ class SabnzbdClient:
             raise ValueError(
                 "SABNZBD_URL is required (set env var or put it in a `.env` file)."
             )
-        if not self.api_key:
-            raise ValueError(
-                "SABNZBD_API_KEY is required (set env var or put it in a `.env` file)."
-            )
 
         if not self.base_url.startswith(("http://", "https://")):
             self.base_url = f"http://{self.base_url}"
@@ -102,6 +98,8 @@ class SabnzbdClient:
         if output:
             query["output"] = output
         if include_api_key:
+            if not self.api_key:
+                raise ValueError("SABNZBD_API_KEY is required for authenticated calls")
             query["apikey"] = self.api_key
         if params:
             for key, value in params.items():
@@ -109,6 +107,8 @@ class SabnzbdClient:
                     continue
                 if isinstance(value, bool):
                     query[key] = "1" if value else "0"
+                elif mode == "set_config_default" and key == "keyword" and isinstance(value, (list, tuple, set)):
+                    query[key] = list(value)
                 elif isinstance(value, (list, tuple, set)):
                     query[key] = ",".join(str(item) for item in value if item is not None)
                 else:

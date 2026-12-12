@@ -11,6 +11,9 @@ from .client import clean_body, coerce_dict, coerce_list
 
 
 class MetadataTools(SheetsToolBase):
+    def get_developer_metadata(self, spreadsheet_id: str, metadata_id: int) -> Dict[str, Any]:
+        return self.request(self.spreadsheet_path(spreadsheet_id, f"/developerMetadata/{int(metadata_id)}"))
+
     def search_developer_metadata(self, spreadsheet_id: str, data_filters: Any) -> Dict[str, Any]:
         return self.request(
             self.spreadsheet_path(spreadsheet_id, "/developerMetadata:search"),
@@ -54,6 +57,17 @@ class MetadataTools(SheetsToolBase):
 
 def _tools() -> MetadataTools:
     return MetadataTools()
+
+
+@register_tool(
+    namespace="google_sheets",
+    aliases=[],
+    tool_class="read",
+    description="Get one developer metadata entry by ID from a spreadsheet.",
+    examples=["load_tool('google_sheets.get_developer_metadata')('SPREADSHEET_ID', 42)"],
+)
+def get_developer_metadata(spreadsheet_id: str, metadata_id: int) -> Dict[str, Any]:
+    return _tools().get_developer_metadata(spreadsheet_id, metadata_id)
 
 
 @register_tool(namespace="google_sheets", aliases=[], tool_class="read", description="Search developer metadata in a spreadsheet.", examples=["load_tool('google_sheets.search_developer_metadata')('SPREADSHEET_ID', [{'developerMetadataLookup': {'metadataKey': 'owner'}}])"])

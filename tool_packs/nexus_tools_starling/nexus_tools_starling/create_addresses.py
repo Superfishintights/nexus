@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Update the account holder's current address",
+    description="Update the account holder's current address. The JSON body requires countryCode, from, line1, postCode, postTown.",
     examples=[
         "load_tool(\"starling.create_addresses\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def create_addresses(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /api/v2/addresses."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.post('addresses', body=body, params=params)

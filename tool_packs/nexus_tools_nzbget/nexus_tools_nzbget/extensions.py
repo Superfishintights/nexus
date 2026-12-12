@@ -25,6 +25,7 @@ def loadextensions(load_from_disk: bool = False) -> List[Dict[str, Any]]:
     description="Download and install an NZBGet extension from a URL; this changes installed extension files.",
     examples=['load_tool("nzbget.downloadextension")("https://example.test/script.py", "Script.py")'],
     aliases=[],
+    tool_class="admin",
 )
 def downloadextension(url: str, ext_name: str) -> bool:
     """RPC signature: bool downloadextension(string URL, string ExtName)."""
@@ -36,6 +37,7 @@ def downloadextension(url: str, ext_name: str) -> bool:
     description="Update an installed NZBGet extension from a URL; this changes installed extension files.",
     examples=['load_tool("nzbget.updateextension")("https://example.test/script.py", "Script.py")'],
     aliases=[],
+    tool_class="admin",
 )
 def updateextension(url: str, ext_name: str) -> bool:
     """RPC signature: bool updateextension(string URL, string ExtName)."""
@@ -47,6 +49,7 @@ def updateextension(url: str, ext_name: str) -> bool:
     description="Delete an installed NZBGet extension; this removes extension files.",
     examples=['load_tool("nzbget.deleteextension")("Script.py")'],
     aliases=[],
+    tool_class="admin",
 )
 def deleteextension(ext_name: str) -> bool:
     """RPC signature: bool deleteextension(string ExtName)."""

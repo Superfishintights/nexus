@@ -46,6 +46,7 @@ def get_fullstatus() -> Dict[str, Any]:
     name="unblock_server",
     description="Unblock a SABnzbd server by server name.",
     examples=["sabnzbd.unblock_server('Frugal')"],
+    tool_class="write",
 )
 def unblock_server(server_name: str) -> Dict[str, Any]:
     data = get_client().call("status", {"name": "unblock_server", "value": server_name})

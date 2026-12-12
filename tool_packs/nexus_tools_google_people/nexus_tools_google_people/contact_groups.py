@@ -106,8 +106,7 @@ def create_contact_group(
     return request_people(
         "contactGroups",
         method="POST",
-        params=clean_params({"readGroupFields": coerce_optional_str(read_group_fields)}),
-        payload={"contactGroup": group},
+        payload=clean_params({"contactGroup": group, "readGroupFields": coerce_optional_str(read_group_fields)}),
     )
 
 
@@ -128,13 +127,11 @@ def update_contact_group(
     return request_people(
         quote_resource_name(resource_name),
         method="PUT",
-        params=clean_params(
-            {
-                "updateGroupFields": coerce_optional_str(update_group_fields),
-                "readGroupFields": coerce_optional_str(read_group_fields),
-            }
-        ),
-        payload={"contactGroup": require_object(contact_group, "contact_group")},
+        payload=clean_params({
+            "contactGroup": require_object(contact_group, "contact_group"),
+            "updateGroupFields": coerce_optional_str(update_group_fields),
+            "readGroupFields": coerce_optional_str(read_group_fields),
+        }),
     )
 
 

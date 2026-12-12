@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 from nexus.tool_registry import register_tool
 
@@ -22,4 +23,4 @@ from .client import get_client
 def get_content_by_path(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
     """GET /content/{path}."""
     client = get_client()
-    return client.get(f"content/{path}", params=params, api_path='')
+    return client.get(f"content/{quote(path, safe='/')}", params=params, api_path='')

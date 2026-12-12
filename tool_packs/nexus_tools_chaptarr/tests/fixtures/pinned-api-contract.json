@@ -1,6 +1,6 @@
 {
-  "source_revision": "e67374f4b3fed01bbf08f18672add944062fcb49",
-  "spec_sha256": "1444bc8e56f39a741070b4434a63dea7a18b9ef7e6f0f2fb105a2882a2a352d6",
+  "source_revision": "ad576be5106ec72d794f45eda1ccae55c12842ae",
+  "spec_sha256": "28d531b99657f06959efc4fedc1626b5ada695b29df44ffd49cd06cc927ecfb7",
   "operations": [
     {
       "name": "get",
@@ -56,8 +56,27 @@
             "type": "boolean",
             "default": true
           }
+        },
+        {
+          "name": "mediaType",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
         }
       ],
+      "request_content_types": [
+        "application/json",
+        "text/json",
+        "application/*+json"
+      ]
+    },
+    {
+      "name": "create_author_deletepreview",
+      "path": "/api/v1/author/deletepreview",
+      "method": "POST",
+      "path_params": [],
+      "parameters": [],
       "request_content_types": [
         "application/json",
         "text/json",
@@ -81,7 +100,15 @@
       "path": "/api/v1/author/editor",
       "method": "DELETE",
       "path_params": [],
-      "parameters": [],
+      "parameters": [
+        {
+          "name": "mediaType",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
       "request_content_types": [
         "application/json",
         "text/json",
@@ -182,6 +209,13 @@
           }
         },
         {
+          "name": "mediaType",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
           "name": "id",
           "in": "path",
           "required": true,
@@ -234,6 +268,29 @@
         },
         {
           "name": "readdAuthor",
+          "in": "query",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "mediaType",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "applyToBothFormats",
+          "in": "query",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "deleteOtherAuthorsFiles",
           "in": "query",
           "schema": {
             "type": "boolean",
@@ -472,7 +529,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         }
       ],
@@ -680,6 +741,13 @@
           "schema": {
             "type": "boolean"
           }
+        },
+        {
+          "name": "library",
+          "in": "query",
+          "schema": {
+            "type": "boolean"
+          }
         }
       ],
       "request_content_types": []
@@ -756,6 +824,13 @@
           "schema": {
             "type": "boolean"
           }
+        },
+        {
+          "name": "library",
+          "in": "query",
+          "schema": {
+            "type": "boolean"
+          }
         }
       ],
       "request_content_types": []
@@ -781,6 +856,8 @@
         {
           "name": "term",
           "in": "query",
+          "description": "Title search or provider ID. hc: and gr: select works; hc-ed:, hc:edition: and gr-ed: select editions. Native edition:N retains legacy Goodreads edition lookup. Facade work:N and edition:N use the route's provider dialect.",
+          "required": true,
           "schema": {
             "type": "string"
           }
@@ -788,6 +865,7 @@
         {
           "name": "mediaType",
           "in": "query",
+          "description": "Optional audiobook or ebook scope. A Readarr facade's media scope takes precedence. Omitted native scope returns all eligible media rows and copies.",
           "schema": {
             "type": "string"
           }
@@ -895,6 +973,13 @@
           "in": "query",
           "schema": {
             "type": "string"
+          }
+        },
+        {
+          "name": "library",
+          "in": "query",
+          "schema": {
+            "type": "boolean"
           }
         }
       ],
@@ -1180,6 +1265,18 @@
       "name": "delete_bookfile_bulk",
       "path": "/api/v1/bookfile/bulk",
       "method": "DELETE",
+      "path_params": [],
+      "parameters": [],
+      "request_content_types": [
+        "application/json",
+        "text/json",
+        "application/*+json"
+      ]
+    },
+    {
+      "name": "create_bookfile_deletepreview",
+      "path": "/api/v1/bookfile/deletepreview",
+      "method": "POST",
       "path_params": [],
       "parameters": [],
       "request_content_types": [
@@ -1820,6 +1917,14 @@
     {
       "name": "get_config_mediamanagement",
       "path": "/api/v1/config/mediamanagement",
+      "method": "GET",
+      "path_params": [],
+      "parameters": [],
+      "request_content_types": []
+    },
+    {
+      "name": "get_config_mediamanagement_covercleanup",
+      "path": "/api/v1/config/mediamanagement/covercleanup",
       "method": "GET",
       "path_params": [],
       "parameters": [],
@@ -2869,7 +2974,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         },
         {
@@ -2948,7 +3057,11 @@
           "name": "eventType",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/EntityHistoryEventType"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntityHistoryEventType"
+              }
+            ]
           }
         },
         {
@@ -3018,7 +3131,11 @@
           "name": "eventType",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/EntityHistoryEventType"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntityHistoryEventType"
+              }
+            ]
           }
         },
         {
@@ -3082,7 +3199,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         }
       ],
@@ -3702,7 +3823,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         },
         {
@@ -3845,6 +3970,18 @@
     {
       "name": "create_manualimport",
       "path": "/api/v1/manualimport",
+      "method": "POST",
+      "path_params": [],
+      "parameters": [],
+      "request_content_types": [
+        "application/json",
+        "text/json",
+        "application/*+json"
+      ]
+    },
+    {
+      "name": "create_manualimport_replacementfiles",
+      "path": "/api/v1/manualimport/replacementfiles",
       "method": "POST",
       "path_params": [],
       "parameters": [],
@@ -4519,6 +4656,51 @@
       ]
     },
     {
+      "name": "get_pendingauthorimport_paged",
+      "path": "/api/v1/pendingauthorimport/paged",
+      "method": "GET",
+      "path_params": [],
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          }
+        },
+        {
+          "name": "pageSize",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10
+          }
+        },
+        {
+          "name": "sortKey",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sortDirection",
+          "in": "query",
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
+          }
+        }
+      ],
+      "request_content_types": []
+    },
+    {
       "name": "get_pendingauthorimport_profiles_options",
       "path": "/api/v1/pendingauthorimport/profiles/options",
       "method": "GET",
@@ -4567,6 +4749,14 @@
           "schema": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        {
+          "name": "delete",
+          "in": "query",
+          "schema": {
+            "type": "boolean",
+            "default": false
           }
         }
       ],
@@ -4815,7 +5005,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         },
         {
@@ -5104,6 +5298,28 @@
             "type": "boolean",
             "default": false
           }
+        },
+        {
+          "name": "mediaType",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "searchId",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "existing",
+          "in": "query",
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
         }
       ],
       "request_content_types": []
@@ -5119,6 +5335,22 @@
         "text/json",
         "application/*+json"
       ]
+    },
+    {
+      "name": "delete_release",
+      "path": "/api/v1/release",
+      "method": "DELETE",
+      "path_params": [],
+      "parameters": [
+        {
+          "name": "searchId",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_content_types": []
     },
     {
       "name": "create_release_push",
@@ -5960,6 +6192,22 @@
       "request_content_types": []
     },
     {
+      "name": "delete_system_backup_restore",
+      "path": "/api/v1/system/backup/restore",
+      "method": "DELETE",
+      "path_params": [],
+      "parameters": [],
+      "request_content_types": []
+    },
+    {
+      "name": "delete_system_backup_restore_failed",
+      "path": "/api/v1/system/backup/restore/failed",
+      "method": "DELETE",
+      "path_params": [],
+      "parameters": [],
+      "request_content_types": []
+    },
+    {
       "name": "create_system_backup_restore_upload",
       "path": "/api/v1/system/backup/restore/upload",
       "method": "POST",
@@ -5988,6 +6236,14 @@
           }
         }
       ],
+      "request_content_types": []
+    },
+    {
+      "name": "get_system_backup_status",
+      "path": "/api/v1/system/backup/status",
+      "method": "GET",
+      "path_params": [],
+      "parameters": [],
       "request_content_types": []
     },
     {
@@ -6331,7 +6587,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         },
         {
@@ -6418,7 +6678,11 @@
           "name": "sortDirection",
           "in": "query",
           "schema": {
-            "$ref": "#/components/schemas/SortDirection"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SortDirection"
+              }
+            ]
           }
         },
         {

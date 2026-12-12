@@ -32,6 +32,7 @@ class ToolInfo:
     tool_class: str
     function: Callable[..., object]
     alias_of: Optional[str] = None
+    class_inferred: bool = False
 
     @property
     def canonical_name(self) -> str:
@@ -79,6 +80,7 @@ def register_tool(
             signature=signature,
             examples=list(examples or []),
             tool_class=tool_class or classify_tool_name(tool_name),
+            class_inferred=not tool_class,
             function=target,
         )
         _REGISTRY[tool_name] = canonical
@@ -100,6 +102,7 @@ def register_tool(
                 tool_class=canonical.tool_class,
                 function=canonical.function,
                 alias_of=canonical.name,
+                class_inferred=canonical.class_inferred,
             )
         return target
 
@@ -179,6 +182,7 @@ def _assert_tool_allowed(info: ToolInfo, *, policy: Optional[ToolPolicy]) -> Non
         info.canonical_name,
         namespace=namespace_for_tool(info.canonical_name),
         tool_class=info.tool_class,
+        class_inferred=info.class_inferred,
     )
 
 

@@ -18,7 +18,7 @@ from .client import get_client
     ],
     aliases=[],
 )
-def delete_customformat_bulk(params: Optional[Dict[str, Any]] = None) -> Any:
+def delete_customformat_bulk(params: Optional[Dict[str, Any]] = None, *, body: Optional[Any] = None) -> Any:
     """DELETE /api/v3/customformat/bulk."""
     client = get_client()
-    return client.delete('customformat/bulk', params=params)
+    return client.delete('customformat/bulk', params=params, body=body)

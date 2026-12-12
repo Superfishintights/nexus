@@ -17,6 +17,7 @@ from .client import get_client
         "load_tool(\"tautulli.create_docs\")(...)",
     ],
     aliases=[],
+    tool_class="read",
 )
 def create_docs(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /api/v2/docs."""

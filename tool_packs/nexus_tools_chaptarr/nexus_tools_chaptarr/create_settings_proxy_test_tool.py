@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def create_settings_proxy_test(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "POST /api/v1/settings/proxy/test.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/ProxyResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "POST /api/v1/settings/proxy/test.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/ProxyResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.post('settings/proxy/test', params=params, body=body)

@@ -17,6 +17,7 @@ from .client import get_client
         "load_tool(\"tautulli.create_download_config\")(...)",
     ],
     aliases=[],
+    tool_class="admin",
 )
 def create_download_config(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """POST /api/v2/download_config."""

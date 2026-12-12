@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 
 from . import config
 from .lazy_tools import LazyTools
+from .provider_pool import ProviderPool, pool_size, worker_key
 from .tool_catalog import ToolSpec, get_catalog, resolve_tool_request
 from .tool_policy import ToolPolicy, get_active_tool_policy
 from .tool_registry import ToolInfo, ensure_tool_loaded
@@ -418,6 +419,10 @@ def _invoke_tool_with_deadline(
             )
         ) from exc
 
+    return _tool_result(response, tool_name, stderr)
+
+
+def _tool_result(response: dict[str, Any], tool_name: str, stderr: str = "") -> object:
     if response.get("success"):
         return response.get("result")
     error = response.get("error") or {}
@@ -443,6 +448,7 @@ def _catalog_to_payload(catalog: Mapping[str, ToolSpec]) -> list[Dict[str, Any]]
             "examples": list(spec.examples),
             "toolClass": spec.tool_class,
             "aliasOf": spec.alias_of,
+            "classInferred": spec.class_inferred,
         }
         for spec in catalog.values()
     ]
@@ -458,6 +464,7 @@ def _catalog_from_payload(payload: list[Mapping[str, Any]]) -> Dict[str, ToolSpe
             examples=tuple(str(v) for v in item.get("examples", [])),
             tool_class=str(item.get("toolClass", "read")),
             alias_of=str(item["aliasOf"]) if item.get("aliasOf") is not None else None,
+            class_inferred=bool(item.get("classInferred", False)),
         )
         for item in payload
     }
@@ -594,6 +601,62 @@ def _send_worker_message(process: subprocess.Popen[str], payload: Mapping[str, A
     process.stdin.flush()
 
 
+_PROVIDERS = ProviderPool()
+
+
+def invoke_operation(
+    name: str,
+    args: tuple[object, ...],
+    kwargs: dict[str, object],
+    *,
+    policy: ToolPolicy,
+    catalog: Mapping[str, ToolSpec],
+    deadline_monotonic: float | None,
+) -> object:
+    """Resolve and authorize every invocation, including calls from code."""
+    spec = resolve_tool_request(
+        name,
+        catalog=catalog if isinstance(catalog, dict) else dict(catalog),
+        policy=policy,
+        allow_aliases=not policy.is_restricted,
+    )
+    if spec.alias_of is not None:
+        spec = catalog[spec.alias_of]
+    size = pool_size(spec, args, kwargs)
+    if size and deadline_monotonic is not None:
+        root = str(Path(__file__).resolve().parent.parent)
+        env = os.environ.copy()
+        env["PYTHONPATH"] = _worker_pythonpath(root)
+        env["PYTHONIOENCODING"] = "utf-8"
+        key = worker_key(spec, policy, root, env, catalog)
+        if key is not None:
+            try:
+                response = _PROVIDERS.invoke(
+                    key=key, root=root, env=env, size=size, deadline=deadline_monotonic,
+                    payload={
+                        "toolName": spec.name, "module": spec.module,
+                        "args": args, "kwargs": kwargs,
+                    },
+                )
+            except TimeoutError as exc:
+                raise RunnerExecutionError(RunnerErrorDetails(
+                    error_type="ExecutionTimeout",
+                    message=f"Tool call {spec.name!r} exceeded the remaining execution budget",
+                    timed_out=True,
+                )) from exc
+            except (OSError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
+                raise RunnerExecutionError(RunnerErrorDetails(
+                    error_type="ToolProcessError",
+                    message=f"Tool worker for {spec.name!r} failed during execution",
+                )) from exc
+            return _tool_result(response, spec.name)
+
+    remaining = None if deadline_monotonic is None else deadline_monotonic - time.monotonic()
+    return _invoke_tool_with_deadline(
+        spec.name, spec.module, args, kwargs, timeout_seconds=remaining,
+    )
+
+
 def _handle_worker_tool_call(
     message: Mapping[str, Any],
     *,
@@ -606,23 +669,9 @@ def _handle_worker_tool_call(
     kwargs = dict(message.get("kwargs", {}))
     request_id = str(message.get("requestId", ""))
     try:
-        spec = resolve_tool_request(
-            tool_name,
-            catalog=dict(catalog),
-            policy=policy,
-            allow_aliases=not policy.is_restricted,
-        )
-        remaining = (
-            None
-            if deadline_monotonic is None
-            else max(0.0, deadline_monotonic - time.monotonic())
-        )
-        result = _invoke_tool_with_deadline(
-            spec.alias_of or spec.name,
-            spec.module,
-            args,
-            kwargs,
-            timeout_seconds=remaining,
+        result = invoke_operation(
+            tool_name, args, kwargs, policy=policy, catalog=catalog,
+            deadline_monotonic=deadline_monotonic,
         )
         return {
             "type": "tool_result",
@@ -970,6 +1019,7 @@ def shutdown_persistent_worker() -> None:
         if _PERSISTENT_POOL is not None:
             _PERSISTENT_POOL.close()
             _PERSISTENT_POOL = None
+    _PROVIDERS.close()
 
 
 atexit.register(shutdown_persistent_worker)
@@ -1216,6 +1266,7 @@ __all__ = [
     "build_execution_globals",
     "execute_user_code_in_process",
     "get_run_code_mode",
+    "invoke_operation",
     "run_user_code",
     "shutdown_persistent_worker",
     "_catalog_from_payload",

@@ -37,13 +37,14 @@ def get_person(
     request_sync_token: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Read a person by resource name such as `people/me` or `people/c123`."""
+    if request_sync_token:
+        raise ValueError("Sync tokens are available through list_connections, not get_person")
     return request_people(
         quote_resource_name(resource_name),
         params=clean_params(
             {
                 "personFields": coerce_optional_str(person_fields),
                 "sources": coerce_list(sources),
-                "requestSyncToken": coerce_optional_bool(request_sync_token),
             }
         ),
     )
@@ -287,8 +288,11 @@ def batch_create_contacts(
     return request_people(
         "people:batchCreateContacts",
         method="POST",
-        params=clean_params({"readMask": coerce_optional_str(read_mask), "sources": coerce_list(sources)}),
-        payload={"contacts": require_array(contacts, "contacts")},
+        payload=clean_params({
+            "contacts": require_array(contacts, "contacts"),
+            "readMask": coerce_optional_str(read_mask),
+            "sources": coerce_list(sources),
+        }),
     )
 
 
@@ -309,12 +313,12 @@ def batch_update_contacts(
     return request_people(
         "people:batchUpdateContacts",
         method="POST",
-        params=clean_params({"sources": coerce_list(sources)}),
-        payload={
+        payload=clean_params({
             "contacts": require_object(contacts, "contacts"),
             "updateMask": update_mask,
             "readMask": read_mask,
-        },
+            "sources": coerce_list(sources),
+        }),
     )
 
 
@@ -353,13 +357,11 @@ def update_contact_photo(
     return request_people(
         f"{quote_resource_name(resource_name)}:updateContactPhoto",
         method="PATCH",
-        params=clean_params(
-            {
-                "personFields": coerce_optional_str(person_fields),
-                "sources": coerce_list(sources),
-            }
-        ),
-        payload={"photoBytes": photo_bytes},
+        payload=clean_params({
+            "photoBytes": photo_bytes,
+            "personFields": coerce_optional_str(person_fields),
+            "sources": coerce_list(sources),
+        }),
     )
 
 

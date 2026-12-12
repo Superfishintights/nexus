@@ -138,3 +138,20 @@ def test_upload_file_uses_multipart_form_data(monkeypatch: pytest.MonkeyPatch, t
     assert b'name="cat"\r\n\r\ntv' in request.data
     assert b'name="nzbfile"; filename="sample.nzb"' in request.data
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
+
+
+def test_reset_defaults_repeats_keyword(monkeypatch):
+    from nexus_tools_sabnzbd import config
+
+    client = SabnzbdClient(base_url="http://example.test", api_key="example")
+    monkeypatch.setattr(config, "get_client", lambda: client)
+    monkeypatch.setattr(client, "_request", lambda url: parse_qs(urlparse(url).query))
+    assert config.set_config_default(iter(["first", "second"]))["keyword"] == ["first", "second"]
+
+
+def test_public_version_requires_only_url(monkeypatch):
+    monkeypatch.setattr("nexus_tools_sabnzbd.client.get_setting", lambda name: None)
+    client = SabnzbdClient(base_url="http://example.test")
+    assert "apikey" not in client.build_url("version", include_api_key=False)
+    with pytest.raises(ValueError, match="SABNZBD_API_KEY"):
+        client.build_url("queue")

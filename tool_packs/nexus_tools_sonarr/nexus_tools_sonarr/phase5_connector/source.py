@@ -12,7 +12,7 @@ from typing import Any, Mapping
 SOURCE_PATH = Path(__file__).with_name("source.v1.json")
 SCHEMA_VERSION = "nexus.phase5.sonarr-source/v1"
 EXPECTED_COUNTS = {"canonical": 222, "aliases": 14, "deprecatedPlaceholders": 6}
-EXPECTED_SOURCE_REVISION_DIGEST = "sha256:374006d273a355a3ec9ce26c1107cc160ad5569820248dd1c072a5a1a2ef0728"
+EXPECTED_SOURCE_REVISION_DIGEST = "sha256:249946e3e159d382692006934e301604e01fd842fa76721940dfa7ee2cb04b22"
 
 
 def _digest(value: Any) -> str:

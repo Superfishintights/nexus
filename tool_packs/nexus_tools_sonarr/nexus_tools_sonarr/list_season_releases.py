@@ -126,7 +126,8 @@ def _compact_release(release: Dict[str, Any]) -> Dict[str, Any]:
         "downloadAllowed": release.get("downloadAllowed"),
     }
 
-    for key in ("age", "ageHours", "ageMinutes", "seeders", "leechers", "protocol"):
+    for key in ("indexerId", "guid", "infoUrl", "age", "ageHours", "ageMinutes",
+                "seeders", "leechers", "protocol"):
         if release.get(key) is not None:
             compact[key] = release[key]
 
@@ -166,7 +167,8 @@ def _seeders(release: Dict[str, Any]) -> int:
     namespace="sonarr",
     description=(
         "Read-only Sonarr season release search that filters and compacts "
-        "GET /api/v3/release results."
+        "GET /api/v3/release results, retaining indexer page links and exact release identifiers. "
+        "Use include_rejected=True when comparing replacements for existing files."
     ),
     examples=[
         (

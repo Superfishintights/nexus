@@ -12,7 +12,7 @@ from .client import get_client
 
 @register_tool(
     namespace="starling",
-    description="Changes the spending category for a transaction",
+    description="Changes the spending category for a transaction. The JSON body requires spendingCategory.",
     examples=[
         "load_tool(\"starling.update_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_spending_category\")(...)",
     ],
@@ -20,5 +20,7 @@ from .client import get_client
 )
 def update_feed_account_by_account_uid_category_by_category_uid_by_feed_item_uid_spending_category(account_uid: str, category_uid: str, feed_item_uid: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
     """PUT /api/v2/feed/account/{accountUid}/category/{categoryUid}/{feedItemUid}/spending-category."""
+    if body is None:
+        raise ValueError("body is required")
     client = get_client()
     return client.put(f"feed/account/{account_uid}/category/{category_uid}/{feed_item_uid}/spending-category", body=body, params=params)

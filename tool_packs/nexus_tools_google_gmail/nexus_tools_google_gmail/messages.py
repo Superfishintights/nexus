@@ -55,6 +55,56 @@ def send_message(to: str, subject: str, body: str, user_id: str = "me", *, from_
     return gmail_request(user_path(user_id, "messages/send"), method="POST", payload=body_payload)
 
 
+def _mailbox_message(raw: str, label_ids: Optional[Any]) -> Dict[str, Any]:
+    if not raw:
+        raise ValueError("raw must contain a base64url-encoded RFC 822 message")
+    payload: Dict[str, Any] = {"raw": raw}
+    if label_ids is not None:
+        payload["labelIds"] = coerce_list(label_ids)
+    return payload
+
+
+@register_tool(
+    namespace="google_gmail", tool_class="write",
+    description="Import a base64url-encoded RFC 822 message into a Gmail mailbox with Gmail delivery classification.",
+    examples=["load_tool('google_gmail.import_message')('BASE64URL_MESSAGE')"],
+)
+def import_message(
+    raw: str,
+    user_id: str = "me",
+    *,
+    label_ids: Optional[Any] = None,
+    internal_date_source: Optional[str] = None,
+    process_for_calendar: Optional[bool] = None,
+) -> Dict[str, Any]:
+    return gmail_request(
+        user_path(user_id, "messages/import"),
+        method="POST",
+        params={"internalDateSource": internal_date_source, "processForCalendar": process_for_calendar},
+        payload=_mailbox_message(raw, label_ids),
+    )
+
+
+@register_tool(
+    namespace="google_gmail", tool_class="write",
+    description="Insert a base64url-encoded RFC 822 message directly into a Gmail mailbox for mail migration.",
+    examples=["load_tool('google_gmail.insert_message')('BASE64URL_MESSAGE')"],
+)
+def insert_message(
+    raw: str,
+    user_id: str = "me",
+    *,
+    label_ids: Optional[Any] = None,
+    internal_date_source: Optional[str] = None,
+) -> Dict[str, Any]:
+    return gmail_request(
+        user_path(user_id, "messages"),
+        method="POST",
+        params={"internalDateSource": internal_date_source},
+        payload=_mailbox_message(raw, label_ids),
+    )
+
+
 @register_tool(namespace="google_gmail", description="Reply to a Gmail thread with a composed email.", examples=["load_tool('google_gmail.reply_to_thread')('thread_id', to='a@example.com', subject='Re: Hi', body='Thanks')"], aliases=[], tool_class="write")
 def reply_to_thread(thread_id: str, to: str, subject: str, body: str, user_id: str = "me", **kwargs: Any) -> Dict[str, Any]:
     return send_message(to=to, subject=subject, body=body, user_id=user_id, thread_id=thread_id, **kwargs)

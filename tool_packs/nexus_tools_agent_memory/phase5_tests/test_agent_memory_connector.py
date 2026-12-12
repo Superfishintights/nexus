@@ -141,7 +141,7 @@ def configuration(identifier: str = "connection.agent-memory.local") -> dict[str
         "connectionId": identifier,
         "endpoint": "https://memory.example",
         "timeoutS": 45,
-        "defaultProfile": "jay",
+        "defaultProfile": "example",
         "defaultAgentId": "nexus-test",
         "nexusSourceRevisionDigest": source_module.EXPECTED_SOURCE_REVISION_DIGEST,
     }
@@ -260,6 +260,21 @@ def test_factory_reuses_one_client_and_resolves_catalogue_names_and_aliases() ->
     ]
 
 
+def test_source_location_and_excerpt_are_forwarded() -> None:
+    connector, clients = make_connector()
+    for operation in ("remember", "ingest", "correct"):
+        replacement = operation == "correct"
+        prefix = "replacement_" if replacement else ""
+        args = {prefix + "content": "fixture", prefix + "source_uri": "urn:fixture",
+                prefix + "source_excerpt": "example"}
+        if replacement:
+            args["memory_id"] = "mem-1"
+        connector.invoke(operation, args, CONTEXT)
+        body = clients[0].calls[-1]["body"]
+        source = (body["replacement"] if replacement else body)["source"]
+        assert source == {"kind": "manual", "title": "Nexus", "uri": "urn:fixture", "excerpt": "example"}
+
+
 def test_fixture_parity_for_all_eight_operations() -> None:
     connector, clients = make_connector()
     connector.invoke("get_health", {}, CONTEXT)
@@ -330,7 +345,7 @@ def test_fixture_parity_for_all_eight_operations() -> None:
         "method": "POST",
         "path": "/v1/memory/remember",
         "body": {
-            "profile": "jay",
+            "profile": "example",
             "type": "fact",
             "content": "deploy host is hermes-agent",
             "source": {"kind": "manual", "title": "Nexus"},
@@ -343,17 +358,17 @@ def test_fixture_parity_for_all_eight_operations() -> None:
         "requireAuth": True,
     }
     assert calls[3]["body"] == {
-        "profile": "jay", "query": "deploy host", "mode": "evidence",
+        "profile": "example", "query": "deploy host", "mode": "evidence",
         "scopeFilters": ["system:hosts"], "limit": 3,
     }
     assert calls[4]["body"] == {
-        "profile": "jay", "scope": "system:hosts", "limit": 10, "cursor": "next",
+        "profile": "example", "scope": "system:hosts", "limit": 10, "cursor": "next",
     }
     assert calls[5]["body"] == {
-        "profile": "jay", "memoryId": "mem-1", "reason": "obsolete",
+        "profile": "example", "memoryId": "mem-1", "reason": "obsolete",
     }
     assert calls[6]["body"] == {
-        "profile": "jay",
+        "profile": "example",
         "memoryId": "mem-2",
         "replacement": {
             "type": "fact",
@@ -367,7 +382,7 @@ def test_fixture_parity_for_all_eight_operations() -> None:
         "reason": "host migrated",
     }
     assert calls[7]["body"] == {
-        "profile": "jay",
+        "profile": "example",
         "content": "deployment notes",
         "contentType": "text/plain",
         "source": {"kind": "manual", "title": "Nexus"},

@@ -26,7 +26,7 @@ Phase 1 keeps the host/runner contract explicit:
 In restricted mode, snippets lose `__import__`, only canonical allowed tools can
 be loaded, and approved tool calls still succeed through `load_tool(...)` while
 still counting against the snippet timeout budget. Those approved tool calls now
-run in short-lived subprocesses, and pooled-worker queue wait time also counts
+use isolated subprocesses by default. Operators can reuse workers for selected reads. Queue wait time counts
 against the same request deadline.
 
 Restricted mode is not a full hostile-code sandbox. It blocks direct imports and
@@ -49,6 +49,61 @@ export NEXUS_TOOL_PACKAGES="nexus_tools_jira,nexus_tools_n8n"
 ```
 
 For full monorepo documentation, see the repository root `README.md`.
+
+## Discover tools by service and operation class
+
+Within `run_code`, start with the policy-visible namespace inventory:
+
+```python
+RESULT = TOOLS.namespaces()
+```
+
+Each item includes `namespace`, `toolCount`, and counts by catalog class in
+`classes`. Inventory and search inspect metadata without importing or calling
+provider tools. A namespace count does not prove provider health or access.
+
+Use exact filters when you know the service and the type of operation:
+
+```python
+RESULT = TOOLS.search_page(
+    "messages", namespace="waha", tool_class="read", limit=5
+)
+```
+
+The result includes `tools`, `totalMatches`, `returnedCount`, `offset`, `limit`,
+`hasMore`, and `nextOffset`. `totalMatches` counts all matching visible tools
+before pagination. When `nextOffset` is not `None`, repeat the same query and
+filters with that offset. Empty or whitespace-only queries browse the namespace
+in name order. An unknown namespace returns an empty page. `namespace=""`
+selects tools without a namespace. Page limits must be positive integers and
+offsets must be nonnegative integers.
+
+```python
+# Get a bounded page of Chaptarr contracts without dumping the entire catalog.
+page = TOOLS.search_page(namespace="chaptarr", tool_class="read", limit=10)
+RESULT = {
+    "names": [tool["name"] for tool in page["tools"]],
+    "total": page["totalMatches"],
+    "nextOffset": page["nextOffset"],
+}
+```
+
+`TOOLS.search(query, limit, detail_level)` still returns a list. It also accepts
+keyword-only `namespace`, `tool_class`, and `offset`. Class filters use the
+catalog's existing `read`, `write`, `destructive`, or `admin` classification.
+They narrow discovery; they do not change execution permissions or independently
+verify a provider's behavior. Inspect `TOOLS.get_tool(name)` before invocation.
+
+MCP clients can use `search_tools` directly. It accepts the same filters and
+offset and returns the same page
+fields, plus `success` and the active `policy`. Its `totalMatches` now means the
+full matching count; use `returnedCount` for the size of this page. The deployed
+namespace-list endpoint and its provider descriptions are unchanged.
+
+Every page inside one `run_code` call uses the same catalog snapshot. Separate
+MCP search calls refresh the catalog, so their results can change if tools are
+installed or the policy changes between requests. These capabilities belong to
+the Python runtime; the TypeScript runtime is unchanged.
 
 
 ## Phase-1 benchmark harness

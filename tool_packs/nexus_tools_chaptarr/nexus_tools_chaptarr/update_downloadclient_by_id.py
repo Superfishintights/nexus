@@ -19,6 +19,6 @@ from .client import get_client, quote_path
     tool_class='write',
 )
 def update_downloadclient_by_id(id: str, params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/downloadclient/{id}.\nPass query parameters in params using their API spelling. forceSave boolean default false.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/DownloadClientResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/downloadclient/{id}.\nPass query parameters in params using their API spelling. forceSave boolean default false.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/DownloadClientResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put(f"downloadclient/{quote_path(id)}", params=params, body=body)

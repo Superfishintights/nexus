@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='write',
 )
 def update_book(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "PUT /api/v1/book.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/BookResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "PUT /api/v1/book.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/BookResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.put('book', params=params, body=body)

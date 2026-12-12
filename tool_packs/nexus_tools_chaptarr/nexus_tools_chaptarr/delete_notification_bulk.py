@@ -19,6 +19,6 @@ from .client import get_client
     tool_class='destructive',
 )
 def delete_notification_bulk(params: Optional[Dict[str, Any]] = None, body: Optional[Any] = None) -> Any:
-    "DELETE /api/v1/notification/bulk.\nPass the JSON request payload as body. Schema: {\"$ref\": \"#/components/schemas/NotificationBulkResource\"}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
+    "DELETE /api/v1/notification/bulk.\nPass the JSON request payload as body. Schema: {\"allOf\": [{\"$ref\": \"#/components/schemas/NotificationBulkResource\"}]}.\nFull endpoint and resource schemas are available through the packaged openapi.json and the Chaptarr API schema tools."
     client = get_client()
     return client.delete('notification/bulk', params=params, body=body)

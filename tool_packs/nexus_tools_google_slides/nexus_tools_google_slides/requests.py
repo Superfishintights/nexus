@@ -466,7 +466,7 @@ def replace_all_text(
     namespace="google_slides",
     aliases=[],
     description="Update text style using a Google Slides field mask.",
-    examples=['load_tool("google_slides.update_text_style")("presentation-id", "shape-id", {"bold": true}, "bold")'],
+    examples=['load_tool("google_slides.update_text_style")("presentation-id", "shape-id", {"bold": True}, "bold")'],
     tool_class="write",
 )
 def update_text_style(

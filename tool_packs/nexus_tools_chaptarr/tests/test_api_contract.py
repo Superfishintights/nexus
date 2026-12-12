@@ -1,7 +1,7 @@
 """Independent, mocked wire checks against the pinned official API contracts.
 
 The fixture was extracted from Chaptarr's OpenAPI at source revision
- e67374f4b3fed01bbf08f18672add944062fcb49 and the reviewed generation report.
+ ad576be5106ec72d794f45eda1ccae55c12842ae and the reviewed generation report.
 Requests never leave the process. This exercises every generated operation,
 including root routes, multipart routes, multi-argument paths and DELETE bodies.
 """
@@ -166,12 +166,12 @@ def test_backup_restore_upload_supplements_missing_openapi_body(monkeypatch, tra
     assert b'name="restoreConfiguration"\r\n\r\ntrue\r\n' in request.data
 
 
-def test_generated_catalog_has_316_unique_literal_canonical_names():
+def test_generated_catalog_has_325_unique_literal_canonical_names():
     from nexus.tool_registry import iter_tools
     for op in OPERATIONS:
         wrapper(op)
     names = ['chaptarr.' + op['name'] for op in OPERATIONS]
-    assert len(names) == len(set(names)) == 316
+    assert len(names) == len(set(names)) == 325
     registered = {tool.name: tool for tool in iter_tools() if tool.name in names}
     assert set(registered) == set(names)
     for op in OPERATIONS:
@@ -212,10 +212,10 @@ def test_packaged_spec_and_manifest_match_independently_pinned_contract():
     raw = (PACKAGE / 'openapi.json').read_bytes()
     assert hashlib.sha256(raw).hexdigest() == CONTRACT['spec_sha256']
     assert MANIFEST['source_commit'] == CONTRACT['source_revision']
-    assert MANIFEST['documented_operation_count'] == 316
+    assert MANIFEST['documented_operation_count'] == 325
     expected = {(op['method'], op['path']): 'chaptarr.' + op['name'] for op in OPERATIONS}
     actual = {(op['method'], op['path']): op['tool'] for op in MANIFEST['operations']}
-    assert len(MANIFEST['operations']) == len(actual) == 316
+    assert len(MANIFEST['operations']) == len(actual) == 325
     assert actual == expected
 
 

@@ -19,7 +19,7 @@ from .client import get_client
     ],
     aliases=[],
 )
-def delete_downloadclient_bulk(params: Optional[Dict[str, Any]] = None) -> Any:
+def delete_downloadclient_bulk(params: Optional[Dict[str, Any]] = None, *, body: Optional[Any] = None) -> Any:
     """DELETE /api/v1/downloadclient/bulk."""
     client = get_client()
-    return client.delete('downloadclient/bulk', params=params)
+    return client.delete('downloadclient/bulk', params=params, body=body)

@@ -102,10 +102,7 @@ class AgentMemoryConnectorAdapter:
                 "profile": client.resolve_profile(args.get("profile")),
                 "type": args.get("memory_type", "fact"),
                 "content": args["content"],
-                "source": {
-                    "kind": args.get("source_kind", "manual"),
-                    "title": args.get("source_title", "Nexus"),
-                },
+                "source": _memory_source(args),
             }
             _copy_truthy(args, body, ("scope", "labels", "metadata"))
             _copy_not_none(args, body, ("importance",))
@@ -136,10 +133,7 @@ class AgentMemoryConnectorAdapter:
             replacement = {
                 "type": args.get("replacement_type", "fact"),
                 "content": args["replacement_content"],
-                "source": {
-                    "kind": args.get("replacement_source_kind", "manual"),
-                    "title": args.get("replacement_source_title", "Nexus"),
-                },
+                "source": _memory_source(args, "replacement_"),
             }
             for source_key, target_key in (
                 ("replacement_scope", "scope"),
@@ -162,10 +156,7 @@ class AgentMemoryConnectorAdapter:
                 "profile": client.resolve_profile(args.get("profile")),
                 "content": args["content"],
                 "contentType": args.get("content_type", "text/plain"),
-                "source": {
-                    "kind": args.get("source_kind", "manual"),
-                    "title": args.get("source_title", "Nexus"),
-                },
+                "source": _memory_source(args),
             }
             _copy_truthy(args, body, ("scope", "labels", "metadata"))
             return client.request("POST", "/v1/memory/ingest", body=body, agent_id=agent_id)
@@ -269,6 +260,18 @@ def _check_context(context: Any) -> None:
     cancellation = getattr(context, "cancellation_event", None)
     if cancellation is not None and callable(getattr(cancellation, "is_set", None)) and cancellation.is_set():
         raise TimeoutError("agent-memory invocation cancelled")
+
+
+def _memory_source(args: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
+    source = {
+        "kind": args.get(prefix + "source_kind", "manual"),
+        "title": args.get(prefix + "source_title", "Nexus"),
+    }
+    for key in ("uri", "excerpt"):
+        value = args.get(prefix + "source_" + key)
+        if value is not None:
+            source[key] = value
+    return source
 
 
 def _copy_truthy(source: Mapping[str, Any], target: dict[str, Any], keys: tuple[str, ...]) -> None:
