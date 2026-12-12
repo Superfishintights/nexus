@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 
 from . import config
 from .lazy_tools import LazyTools
+from . import access
 from .provider_pool import ProviderPool, pool_size, worker_key
 from .tool_catalog import ToolSpec, get_catalog, resolve_tool_request
 from .tool_policy import ToolPolicy, get_active_tool_policy
@@ -622,6 +623,20 @@ def invoke_operation(
     )
     if spec.alias_of is not None:
         spec = catalog[spec.alias_of]
+    caller = access.check(spec.name, spec, args, kwargs)
+    started = time.monotonic()
+    try:
+        result = _invoke_authorized(spec, args, kwargs, policy, catalog, deadline_monotonic)
+    except BaseException:
+        if caller:
+            caller.log(spec.name, "error", start=started)
+        raise
+    if caller:
+        caller.log(spec.name, "completed", start=started)
+    return result
+
+
+def _invoke_authorized(spec, args, kwargs, policy, catalog, deadline_monotonic):
     size = pool_size(spec, args, kwargs)
     if size and deadline_monotonic is not None:
         root = str(Path(__file__).resolve().parent.parent)

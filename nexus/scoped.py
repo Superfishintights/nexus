@@ -9,7 +9,7 @@ import time
 
 from fastmcp.experimental.transforms.code_mode import MontySandboxProvider
 
-from . import runner, tool_catalog, tool_policy
+from . import access, runner, tool_catalog, tool_policy
 
 
 _MAX_CALLS = 8
@@ -60,9 +60,10 @@ async def run_scoped(code: str, tools: list[str]) -> str:
     """
     calls = 0
     failure = None
+    denial = {}
 
     def error(message: str) -> str:
-        return _json({"success": False, "error": message, "calls": calls})
+        return _json({"success": False, "error": message, "calls": calls, **denial})
 
     if (
         not isinstance(code, str)
@@ -127,6 +128,10 @@ async def run_scoped(code: str, tools: list[str]) -> str:
                     if failure:
                         raise RuntimeError
                     return await asyncio.to_thread(invoke, name, arguments)
+            except access.Blocked as exc:
+                denial.update(exc.status)
+                failure = "Access denied"
+                raise RuntimeError(failure) from None
             except Exception:
                 # A program can catch an exception and return its text. Never
                 # forward a provider message, path or traceback to the sandbox.
@@ -155,6 +160,12 @@ async def run_scoped(code: str, tools: list[str]) -> str:
     except asyncio.TimeoutError:
         return error("Scoped execution timed out.")
     except (KeyError, PermissionError):
+        if access.current():
+            for name in tools:
+                status = access.status(name)
+                if status["decision"] == "deny":
+                    denial.update(status)
+                    break
         return error("Selection includes an unavailable or unapproved read tool.")
     except Exception:
         return error(failure or "Scoped execution failed. Check Python syntax, supported features and limits.")

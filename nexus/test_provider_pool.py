@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from nexus import runner, tool_catalog
+from nexus import access, runner, tool_catalog
 from nexus.tool_policy import ToolPolicy
 
 
@@ -172,7 +172,7 @@ def test_stdio_env_file_controls_pool(pack, monkeypatch, tmp_path):
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX provider reuse")
 def test_pool_separates_authenticated_callers(pack, monkeypatch):
-    token = SimpleNamespace(client_id="one")
+    token = SimpleNamespace(client_id="one", claims={"nexus_legacy": True})
     dependencies = SimpleNamespace(
         get_access_token=lambda: token,
         get_http_request=lambda: object(),
@@ -182,8 +182,14 @@ def test_pool_separates_authenticated_callers(pack, monkeypatch):
     assert pack()[0] == first
     token.client_id = "two"
     assert pack()[0] != first
-    dependencies.get_access_token = lambda: None
+    token.client_id = None
     assert pack()[0] != pack()[0]
+    token.claims = {}
+    with pytest.raises(access.Blocked):
+        pack()
+    dependencies.get_access_token = lambda: None
+    with pytest.raises(access.Blocked):
+        pack()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX provider reuse")

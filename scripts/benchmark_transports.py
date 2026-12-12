@@ -19,6 +19,7 @@ from fastmcp.client.transports import StdioTransport
 
 
 GATEWAY_TOOLS = {
+    "access_status",
     "batch_read",
     "invoke_tool",
     "list_available_tools",

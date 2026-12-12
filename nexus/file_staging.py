@@ -17,6 +17,7 @@ from urllib.parse import unquote
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from nexus import access
 from nexus.env import get_setting
 from nexus.http_auth import NexusBearerVerifier
 
@@ -119,7 +120,10 @@ class FileStagingService:
             pass
 
     async def upload(self, request: Request) -> JSONResponse:
-        client = self._client_from_request(request)
+        try:
+            client = self._client_from_request(request)
+        except access.Blocked as exc:
+            return JSONResponse({"error": "forbidden", **exc.status}, status_code=403)
         if client is None:
             return _error(401, "unauthorized")
         try:
@@ -186,7 +190,10 @@ class FileStagingService:
             return _error(400, str(exc))
 
     async def delete(self, request: Request) -> JSONResponse:
-        client = self._client_from_request(request)
+        try:
+            client = self._client_from_request(request)
+        except access.Blocked as exc:
+            return JSONResponse({"error": "forbidden", **exc.status}, status_code=403)
         if client is None:
             return _error(401, "unauthorized")
         artifact_id = request.path_params["artifact_id"]

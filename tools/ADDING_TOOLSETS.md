@@ -1,12 +1,12 @@
-# Adding Toolsets (template + conventions)
+# Adding a Python tool pack
 
-This repo is designed for **large** tool libraries without MCP “tool schema bloat”.
-The model only talks to Nexus via `search_tools`, `get_tool`, and `run_code`; everything
-else is discovered and loaded on demand.
+Check the caller's [gateway](../docs/gateway.md) first. Use `list_tool_namespaces`
+or `search_tools` with `compact=true` and the service namespace. Follow
+`nextOffset` and inspect likely matches with `get_tool`. An absent result may
+reflect the active profile. Check `access_status` if available before adding
+a replacement.
 
-## Recommended layout (per service pack)
-
-For a new service named `acme`, create:
+## Layout and discovery
 
 ```text
 tool_packs/nexus_tools_acme/
@@ -17,37 +17,49 @@ tool_packs/nexus_tools_acme/
     api.py
 ```
 
-Split `api.py` into multiple files when it grows (Nexus scans subpackages recursively).
+Use a neighbouring pack as the packaging example. Add literal metadata to
+`__init__.py` so clients can find the service by purpose.
 
-### When to keep `api.py` vs split
+```python
+NEXUS_NAMESPACES = [{
+    "name": "acme",
+    "display_name": "Acme",
+    "description": "Look up widgets and their availability.",
+}]
+```
 
-Start with a single `api.py` for small, cohesive toolsets. Split into multiple modules
-when any of these happen:
+Nexus scans Python source without importing each provider. Put registrations in
+`api.py` or split them into modules by domain for lazy loading. Discovery skips
+`__init__.py`, `test_*.py` and `*_test.py`. Keep imports free of network calls.
+Source checkouts refresh changed metadata. Restart immutable deployments to
+load changed code.
 
-- You have ~20+ tools for the service.
-- `api.py` grows past a few hundred lines or spans multiple resource areas.
-- You want finer-grained lazy loading (importing one tool shouldn’t register 100 others).
+Use literal decorator values for `namespace`, `name`, `description`, `examples`,
+`aliases` and `tool_class`. A tool's canonical name is its namespace and function
+name joined by a dot unless `name` overrides the function name. Preserve public
+names, aliases, argument order, defaults and return shapes across refreshes.
+Check collisions across all configured packs.
 
-Trade-offs (important for performance):
+## Review effects
 
-- `search_tools` builds the catalog by AST-parsing every `*.py` file in tool packages.
-  More files generally means more filesystem + parse work per search.
-- `load_tool("...")` imports a single module. Fewer/bigger modules mean more tools are
-  loaded/registered per import.
+Review the actual operation, including optional arguments. A lookup may have
+side effects such as marking a message read. An optional alert can turn a lookup
+into a send. Declare the strongest effect or split the operations while keeping
+the old call compatible.
 
-This is separate from MCP “context bloat”: Nexus only returns filtered tool metadata to
-the model. Layout decisions are about maintainability and runtime costs.
+| Literal class | Intended effect |
+| --- | --- |
+| `read` | Retrieve data without changing it |
+| `write` | Create, edit, submit or send |
+| `destructive` | Delete or perform a destructive replacement |
+| `admin` | Change access, credentials or administrative state |
+| `utility` | Perform a local helper operation |
 
-## Tool naming (avoid collisions)
-
-Tool names must be globally unique across **all** configured tool packages.
-
-For multi-service installs, use `namespace=` on every tool:
-
-- Tool name becomes `"{namespace}.{function_name}"`
-- Example: `namespace="jira"` + `def get_issue_status(...)` → `jira.get_issue_status`
-
-This prevents ambiguous names like `get`, `list`, `search`, etc.
+A generated name or HTTP method cannot establish the effect. Broad restricted
+grants can exclude inferred classes. A declared read still needs separate
+approval for parallel execution. Check `batchRead` on the full `get_tool`
+response. Provider worker reuse has its own opt-in. Never assume an operation
+can share state across accounts.
 
 ## Minimal tool template
 
@@ -63,43 +75,28 @@ from .client import get_client
 
 @register_tool(
     namespace="acme",
-    description="Short, verb-first summary of what this does.",
+    tool_class="read",
+    description="Look up a widget by ID.",
     examples=[
         'load_tool("acme.get_widget")("W-123")',
     ],
 )
 def get_widget(widget_id: str) -> Dict[str, Any]:
-    """Optional longer docstring with edge cases and return shape."""
+    """Return the widget record."""
     client = get_client()
     return client.get_widget(widget_id)
 ```
 
-### Important: keep metadata literal for AST scanning
+## Shared HTTP client
 
-Nexus discovers tools via AST scanning (no imports). To make discovery accurate:
-
-- Tool modules must be valid Python (syntax errors mean the file is skipped).
-- Keep `namespace="..."`, `name="..."`, `description="..."`, and `examples=[...]` as **literal strings/lists**.
-- Put any computed documentation in the function docstring (which is also scanned).
-
-### Configuration guidance
-
-Most tool clients should read configuration directly via `nexus.config.get_setting`
-from the environment or `.env`.
-
-`RUNNER_SETTINGS` is now core metadata about the active tool packages and tool policy,
-not a pack-specific settings bundle. Keep pack-specific validation local to the client
-module unless there is a clear shared runtime need.
-
-## Shared client template (standard library HTTP)
-
-Keep network/config handling in one place so tools stay tiny:
+Read configuration through `nexus.config.get_setting`. Keep connection settings and account selection in the client. If the pack supports multiple accounts, include the selected account in the client cache key.
 
 ```python
 from __future__ import annotations
 
 import json
 import urllib.request
+from urllib.parse import quote
 from typing import Any, Dict, Optional
 
 from nexus.config import get_setting
@@ -114,10 +111,10 @@ class AcmeClient:
 
     def get_widget(self, widget_id: str) -> Dict[str, Any]:
         req = urllib.request.Request(
-            f"{self.base_url}/api/widgets/{widget_id}",
+            f"{self.base_url}/api/widgets/{quote(widget_id, safe='')}",
             headers={"Authorization": f"Bearer {self.token}", "Accept": "application/json"},
         )
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
 
@@ -136,11 +133,22 @@ def get_client() -> AcmeClient:
     return _default_client
 ```
 
-## Quick checklist
+## Verify the pack
 
-- Pick a stable `namespace` (e.g., `jira`, `gitlab`, `acme`).
-- Make tool return values JSON-serializable (dict/list/str/int/bool/None).
-- Avoid import-time side effects (no network calls when the module is imported).
-- Use `search_tools` and `get_tool` to validate discoverability.
-- Validate syntax: `python -m py_compile tool_packs/nexus_tools_<service>/nexus_tools_<service>/*.py`.
-- Run `pytest -q` from repo root after changes.
+1. Install the package and select its import name in `NEXUS_TOOL_PACKAGES`.
+   Check the visible catalogue, aliases, page counts and full contract under
+   the intended caller and profile.
+2. Test `invoke_tool` with keyword arguments. For this example use
+   `{"name":"acme.get_widget","arguments":{"widget_id":"W-123"}}`.
+   Keep results JSON-compatible. The optional `fields` filter runs after the
+   provider responds and cannot replace access controls.
+3. With synthetic data, check allowed and denied cases, including a different
+   account or resource when relevant. Compare HTTP and stdio with the same
+   selection. Test `batch_read` and `run_scoped` only for approved reads and
+   verify rejection of unsupported calls. Retain `run_code` compatibility
+   where authorized. Keep observation results distinct from enforced denials.
+4. Test writes with fixtures. Verify the outcome of an uncertain write before
+   any retry. Never repeat a completed write or bypass a denial by switching
+   caller, account or transport.
+5. Run focused tests and the [repository checks](../README.md). Verify one safe,
+   representative live read when the deployment is available.

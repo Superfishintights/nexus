@@ -248,6 +248,9 @@ class ToolPolicy:
     allowed_classes: FrozenSet[str] = frozenset()
     denied_classes: FrozenSet[str] = frozenset()
 
+    denied_namespaces: FrozenSet[str] = frozenset()
+    allow_all: bool = False
+
     def __post_init__(self) -> None:
         if self.mode not in {MODE_UNRESTRICTED, MODE_RESTRICTED}:
             raise ValueError(f"Unknown Nexus tool policy mode: {self.mode}")
@@ -268,10 +271,12 @@ class ToolPolicy:
 
         if not self.is_restricted:
             return True
-        if canonical_name in self.denied_tools:
+        if canonical_name in self.denied_tools or namespace in self.denied_namespaces:
             return False
         if tool_class in self.denied_classes:
             return False
+        if self.allow_all:
+            return True
         # Each configured dimension narrows the grant. A namespace match
         # must never bypass a read-only constraint, or vice versa.
         if not (self.allowed_namespaces or self.allowed_tools or self.allowed_classes):
@@ -317,6 +322,8 @@ class ToolPolicy:
         return {
             "name": self.name,
             "mode": self.mode,
+            **({"deniedNamespaces": sorted(self.denied_namespaces)} if self.denied_namespaces else {}),
+            **({"allowAll": True} if self.allow_all else {}),
             "allowedNamespaces": sorted(self.allowed_namespaces),
             "allowedTools": sorted(self.allowed_tools),
             "deniedTools": sorted(self.denied_tools),
@@ -329,6 +336,8 @@ class ToolPolicy:
         return cls(
             name=str(payload.get("name", MODE_UNRESTRICTED)),
             mode=str(payload.get("mode", MODE_UNRESTRICTED)),
+            allow_all=payload.get("allowAll") is True,
+            denied_namespaces=frozenset(str(v) for v in payload.get("deniedNamespaces", [])),
             allowed_namespaces=frozenset(str(v) for v in payload.get("allowedNamespaces", [])),
             allowed_tools=frozenset(str(v) for v in payload.get("allowedTools", [])),
             denied_tools=frozenset(str(v) for v in payload.get("deniedTools", [])),
@@ -370,6 +379,11 @@ def policy_from_preset(name: str) -> ToolPolicy:
 
 
 def get_active_tool_policy() -> ToolPolicy:
+    from .access import policy_for_request
+    return policy_for_request(server_policy())
+
+
+def server_policy() -> ToolPolicy:
     preset = (get_setting(POLICY_PRESET_ENV) or "").strip()
     if preset:
         return policy_from_preset(preset)

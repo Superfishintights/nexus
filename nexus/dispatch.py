@@ -10,7 +10,7 @@ from contextvars import copy_context
 from threading import BoundedSemaphore
 from typing import Any
 
-from . import runner, tool_policy
+from . import access, runner, tool_policy
 from .tool_catalog import ToolSpec, resolve_tool_request
 from .tool_policy import ToolPolicy
 
@@ -38,6 +38,10 @@ def _validate(call: dict, policy: ToolPolicy, catalog: dict[str, ToolSpec], batc
         or not all(isinstance(f, str) and 0 < len(f) <= 256 for f in fields)
     ):
         return "fields must contain 1 to 64 non-empty field names"
+    if name in catalog:
+        original = catalog[name]
+        canonical = catalog[original.alias_of] if original.alias_of else original
+        access.check(canonical.name, canonical, kwargs=arguments, preflight=True)
     try:
         spec = resolve_tool_request(
             name, catalog=catalog, policy=policy,
@@ -88,6 +92,8 @@ def _invoke(
             name, (), call.get("arguments", {}), policy=policy, catalog=catalog,
             deadline_monotonic=deadline,
         )
+    except access.Blocked as exc:
+        return {**_failure(name, "Access denied", "not_started"), **exc.status}
     except KeyError:
         return _failure(name, "Unknown tool", "not_started")
     except runner.RunnerExecutionError as exc:
@@ -128,7 +134,11 @@ def dispatch(
         return {"success": False, "error": "Invalid JSON arguments", "outcome": "not_started"}
 
     for index, call in enumerate(calls):
-        error = _validate(call, policy, catalog, batch)
+        try:
+            error = _validate(call, policy, catalog, batch)
+        except access.Blocked as exc:
+            return {"success": False, "error": "Access denied", "outcome": "not_started",
+                    **({"index": index} if batch else {"name": call["name"]}), **exc.status}
         if error:
             response = {"success": False, "error": error, "outcome": "not_started"}
             if batch:

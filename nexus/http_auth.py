@@ -7,6 +7,7 @@ import hmac
 
 from fastmcp.server.auth import AccessToken, TokenVerifier
 
+from nexus import access
 from nexus.env import get_setting
 
 
@@ -38,7 +39,10 @@ class NexusBearerVerifier(TokenVerifier):
 
     @property
     def has_tokens(self) -> bool:
-        return bool(self._digests)
+        named = access.clients()
+        if any(d in named for d in self._digest_hexes):
+            raise ValueError("Duplicate legacy and named credentials")
+        return bool(self._digests or named)
 
     async def verify_token(self, token: str) -> AccessToken | None:
         digest = _token_digest(token)
@@ -47,19 +51,37 @@ class NexusBearerVerifier(TokenVerifier):
         for expected in self._digests:
             if hmac.compare_digest(digest, expected):
                 matched = True
-        if not matched:
+        if matched and not self._legacy_allowed(digest_hex):
+            return None
+        if not matched and access.lookup(digest_hex) is None:
             return None
         return AccessToken(
             token="nexus-http-bearer",
             client_id=f"bearer-{digest_hex[:16]}",
             scopes=[],
+            claims={"nexus_legacy": True} if matched else {"nexus_credential": digest_hex},
         )
+
+    @staticmethod
+    def _legacy_allowed(digest):
+        try:
+            return digest not in access.clients()
+        except (KeyError, ValueError, TypeError, OSError, RecursionError):
+            return False
 
     def client_fingerprint_for_token(self, token: str) -> str | None:
         digest_hex = hashlib.sha256(token.encode("utf-8")).hexdigest()
         for expected in self._digest_hexes:
             if hmac.compare_digest(digest_hex, expected):
-                return digest_hex[:16]
+                return digest_hex[:16] if self._legacy_allowed(digest_hex) else None
+        user = access.lookup(digest_hex)
+        if user is not None:
+            reason = access.reason_for(user, "files")
+            if reason:
+                user.log("files", "would_block" if user.mode == "observe" else "denied", reason)
+                if user.mode != "observe":
+                    raise access.Blocked(access.describe(user, "files", reason))
+            return digest_hex[:16]
         return None
 
 

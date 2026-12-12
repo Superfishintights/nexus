@@ -22,7 +22,7 @@ The Docker image selects 37 active tool packs. Shared Google helpers and the ret
 
 ## Discover and call tools
 
-Use `search_tools` and `get_tool` to inspect operations, or enumerate the lazy `TOOLS` catalog inside `run_code`.
+Use `search_tools` and `get_tool` to inspect operations. Prefer `invoke_tool` for one call, `batch_read` for independent approved reads and `run_scoped` for logic over selected reads. Trusted clients retain `run_code`. Use `access_status` to diagnose a block. See the [Pi extension](integrations/pi-nexus/README.md) for installation and updates.
 
 ```python
 RESULT = load_tool("waha.get_health")()

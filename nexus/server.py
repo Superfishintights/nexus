@@ -18,6 +18,7 @@ except ImportError:
     print("Error: fastmcp is required. Install with: pip install fastmcp", file=sys.stderr)
     sys.exit(1)
 
+from nexus import access
 from nexus.dispatch import dispatch
 from nexus.runner import run_user_code, RunnerExecutionError
 from nexus.lazy_tools import LazyTools
@@ -34,6 +35,16 @@ mcp = FastMCP("Nexus MCP Server")
 def _json_dumps(payload: Any) -> str:
     # Compact output for MCP responses (no pretty-printing).
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
+def access_status(operation: str | None = None, arguments: dict[str, Any] | None = None) -> str:
+    """Inspect your caller, profile, mode and access to a canonical operation.
+
+    Optionally supply the intended keyword arguments for account or resource
+    checks. This never calls a provider or spends an approval. Observe means
+    the proposed rule would block the call if enforced. A denial is final.
+    """
+    return _json_dumps({"success": True, **access.status(operation, arguments)})
 
 
 def run_code(code: str) -> str:
@@ -61,7 +72,16 @@ def run_code(code: str) -> str:
     """
     try:
         policy = get_active_tool_policy()
-        result = run_user_code(code, policy=policy)
+        caller = access.check("run_code")
+        start = time.monotonic()
+        try:
+            result = run_user_code(code, policy=policy)
+        except BaseException:
+            if caller:
+                caller.log("run_code", "error", start=start)
+            raise
+        if caller:
+            caller.log("run_code", "completed", start=start)
 
         response = {
             'success': True,
@@ -72,6 +92,8 @@ def run_code(code: str) -> str:
 
         return _json_dumps(response)
 
+    except access.Blocked as exc:
+        return _json_dumps({"success": False, "error": "Access denied", "outcome": "not_started", **exc.status})
     except RunnerExecutionError as e:
         error_response = {
             'success': False,
@@ -235,7 +257,7 @@ def list_available_tools() -> str:
 # on FastMCP 2, whose decorator replaces a function with a FunctionTool.
 for _handler in (
     run_code, search_tools, get_tool, list_tool_namespaces,
-    invoke_tool, batch_read, list_available_tools,
+    invoke_tool, batch_read, list_available_tools, access_status,
 ):
     mcp.tool()(_handler)
 

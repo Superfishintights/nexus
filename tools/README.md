@@ -1,45 +1,26 @@
-# Tools and Tool Packs
+# Python tool packs
 
-Legacy `tools/` content has been split into installable tool-pack packages under `tool_packs/`.
-Use the pack import roots in `NEXUS_TOOL_PACKAGES`.
+The [tool packs directory](../tool_packs/) contains the current packages.
+Use [the gateway guide](../docs/gateway.md) to find the operations available to
+a caller. Installed packages, configured packages and visible tools can differ.
 
-## First-party Tool Packs
+## Local development
 
-- `nexus_tools_jira`
-- `nexus_tools_n8n`
-- `nexus_tools_sonarr`
-- `nexus_tools_radarr`
-- `nexus_tools_tautulli`
-- `nexus_tools_starling`
-
-## Install Pattern
-
-Install `nexus-core`, then only the packs you need.
+Use Python 3.11 or later in a virtual environment. Install the core and select
+only the packs needed for this checkout. The scoped extra enables limited
+Python composition with the supported runtime.
 
 ```bash
-pip install -e ./nexus
-pip install -e ./tool_packs/nexus_tools_n8n
+python -m pip install -e './nexus[scoped]' -e ./tool_packs/nexus_tools_n8n
+export NEXUS_TOOL_PACKAGES=nexus_tools_n8n
+python -m nexus.selftest
+python -m nexus.server
 ```
 
-Configure discovery:
+For more packs use comma-separated Python import names in the environment or
+`.env`. The legacy `tools` value expands to local pack directories in a
+monorepo checkout and may include inactive packs. Keep production selections
+explicit. Keep credentials outside Git.
 
-```bash
-export NEXUS_TOOL_PACKAGES="nexus_tools_n8n"
-```
-
-Or in `.env`:
-
-```text
-NEXUS_TOOL_PACKAGES=nexus_tools_n8n
-```
-
-## Notes
-
-- In the monorepo, the legacy value `NEXUS_TOOL_PACKAGES=tools` expands to all
-  first-party tool packs for backwards compatibility.
-
-- Discovery is AST-based; modules must be syntactically valid Python.
-- Keep `@register_tool(...)` metadata literal where possible for scan accuracy.
-- Keep service configuration in env vars or `.env`.
-
-See `tools/ADDING_TOOLSETS.md` for generation/conventions.
+See [Adding a Python tool pack](ADDING_TOOLSETS.md) for templates, effect
+classification and tests.

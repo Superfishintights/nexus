@@ -79,7 +79,7 @@ def main() -> None:
     verifier = build_verifier_from_env()
     if not verifier.has_tokens:
         print(
-            "Nexus HTTP bearer auth is required: set NEXUS_HTTP_BEARER_TOKENS "
+            "Nexus HTTP bearer auth is required: set NEXUS_ACCESS_FILE, NEXUS_HTTP_BEARER_TOKENS "
             "or NEXUS_HTTP_BEARER_TOKEN before serving.",
             file=sys.stderr,
         )
