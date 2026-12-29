@@ -170,7 +170,7 @@ def test_scope_failure_preserves_status_and_redacts_credentials(monkeypatch, cre
 
 
 def test_operation_inventory_matches_deployed_spec_and_valid_examples():
-    spec = json.loads((ROOT / 'specs/live-v2-2.7.0.json').read_text())
+    spec = json.loads((ROOT / 'specs/reference-v2-2.7.0.json').read_text())
     pairs = {(c['method'], c['path'].removeprefix('/api/v2')) for c in CONTRACTS}
     assert len(CONTRACTS) == len(pairs) == 27
     for method, path in pairs:

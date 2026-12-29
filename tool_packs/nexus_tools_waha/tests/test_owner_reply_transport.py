@@ -1,12 +1,13 @@
-"""Exercise owner-only transport with fake WAHA and a local redirect fixture."""
+"""Exercise owner-only transport and redirects without opening sockets."""
 import copy
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from email.message import Message
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
-import threading
 import time
 from urllib.parse import unquote, urlsplit
+from urllib.response import addinfourl
 
 import pytest
 
@@ -33,6 +34,7 @@ class Response:
 
 @pytest.fixture
 def wire(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
     state = {'calls': [], 'owner': OWNER, 'bot': BOT, 'status': 'WORKING',
              'mapping': {'lid': LID, 'pn': OWNER}, 'outgoing': OUTGOING,
              'origin': {'id': ORIGIN, 'from': LID, 'to': BOT, 'fromMe': False,
@@ -40,13 +42,13 @@ def wire(tmp_path, monkeypatch):
     secret = tmp_path / 'route.key'
     secret.write_text('fake-route-key')
     route = tmp_path / 'route.json'
-    route.write_text(json.dumps({'shoresy': {'api_key_file': str(secret), 'base_url': 'http://shoresy.test',
+    route.write_text(json.dumps({'notify_team': {'api_key_file': str(secret), 'base_url': 'http://sender.test',
                                              'backend_session': 'default', 'expected_me_id': BOT, 'read_only': True}}))
     config = tmp_path / 'owner.json'
     config.write_text(json.dumps({'owner_chat_id': OWNER, 'expected_me_id': BOT, 'ledger_path': str(tmp_path / 'receipts.sqlite')}))
-    for key, value in {'WAHA_URL': 'http://personal.test', 'WAHA_API_KEY': 'fake-personal-key',
-                       'WAHA_SESSION_CREDENTIALS_FILE': str(route), 'WAHA_SHORESY_OWNER_REPLY_ENABLED': 'true',
-                       'WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE': str(config)}.items():
+    for key, value in {'WAHA_URL': 'http://primary.test', 'WAHA_API_KEY': 'fake-primary-key',
+                       'WAHA_SESSION_CREDENTIALS_FILE': str(route), 'WAHA_OWNER_REPLY_ENABLED': 'true',
+                       'WAHA_OWNER_REPLY_CONFIG_FILE': str(config)}.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(client, '_session_clients', {})
 
@@ -57,8 +59,8 @@ def wire(tmp_path, monkeypatch):
         body = json.loads(request.data) if request.data else None
         state['calls'].append((url.hostname, method, path, body))
         if path.endswith('/me'):
-            return Response({'id': state['owner'] if url.hostname == 'personal.test' else state['bot']})
-        assert url.hostname == 'shoresy.test'
+            return Response({'id': state['owner'] if url.hostname == 'primary.test' else state['bot']})
+        assert url.hostname == 'sender.test'
         if path == '/api/sessions/default':
             return Response({'name': 'default', 'me': {'id': state['bot']}, 'status': state['status']})
         if path.startswith('/api/default/lids/'):
@@ -69,12 +71,12 @@ def wire(tmp_path, monkeypatch):
             return Response({'id': state['outgoing']})
         raise AssertionError('Unexpected network request')
     monkeypatch.setattr(client._OwnerReplyReadClient, '_open', open_request)
-    monkeypatch.setattr(client._OwnerReplyPersonalClient, '_open', open_request)
+    monkeypatch.setattr(client._OwnerReplyPrimaryClient, '_open', open_request)
     return state
 
 
 def send(request='reply-1'):
-    return owner_replies.send_owner_reply(ORIGIN, 'A scoped reply', request, session='shoresy')
+    return owner_replies.send_owner_reply(ORIGIN, 'A scoped reply', request, session='notify_team')
 
 
 def posts(state):
@@ -84,22 +86,22 @@ def posts(state):
 def test_exact_owner_origin_payload_and_lid_receipt(wire):
     result = send()
     assert result['status'] == 'submitted' and result['message_id'] == OUTGOING
-    assert posts(wire) == [('shoresy.test', 'POST', '/api/sendText',
+    assert posts(wire) == [('sender.test', 'POST', '/api/sendText',
                             {'session': 'default', 'chatId': OWNER, 'text': 'A scoped reply',
                              'reply_to': ORIGIN, 'linkPreview': False})]
     assert send()['duplicate'] is True
     assert len(posts(wire)) == 1
-    assert owner_replies.get_owner_reply_receipt('reply-1', session='shoresy')['status'] == 'submitted'
-    assert client.get_client('shoresy').read_only is True
+    assert owner_replies.get_owner_reply_receipt('reply-1', session='notify_team')['status'] == 'submitted'
+    assert client.get_client('notify_team').read_only is True
     with pytest.raises(ValueError, match='read-only'):
-        api.send_text(OWNER, 'generic path still refused', session='shoresy')
+        api.send_text(OWNER, 'generic path still refused', session='notify_team')
     assert len(posts(wire)) == 1
 
 
 @pytest.mark.parametrize('field,value', [
     ('fromMe', True), ('fromMe', 0), ('from', '447700900999@c.us'), ('to', OWNER),
     ('id', ORIGIN.replace('ABC123', 'OTHER')), ('id', ORIGIN.replace('false_', 'true_')),
-    ('body', '!paddy tomorrow'), ('body', '  !PLeX recent'), ('body', ''),
+    ('body', '!help tomorrow'), ('body', '  !StaTus recent'), ('body', ''),
     ('timestamp', 1), ('timestamp', True), ('timestamp', float('nan')),
     ('timestamp', time.time() + 3600), ('author', '447700900999@c.us'),
     ('participant', '12345@g.us'), ('hasMedia', True),
@@ -108,7 +110,7 @@ def test_wrong_or_stale_origin_never_posts(wire, field, value):
     wire['origin'][field] = value
     with pytest.raises(ValueError): send()
     assert posts(wire) == []
-    assert owner_replies.get_owner_reply_receipt('reply-1', session='shoresy')['status'] == 'not_found'
+    assert owner_replies.get_owner_reply_receipt('reply-1', session='notify_team')['status'] == 'not_found'
 
 
 @pytest.mark.parametrize('field,value', [('owner', BOT), ('bot', OWNER), ('status', 'FAILED'),
@@ -136,29 +138,32 @@ def test_serialized_id_objects_are_supported(wire):
 
 
 def test_disabled_gate_reads_no_credentials_files_or_network(monkeypatch):
-    monkeypatch.setenv('WAHA_SHORESY_OWNER_REPLY_ENABLED', 'false')
-    monkeypatch.setenv('WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE', '/must-not-read')
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
+    monkeypatch.setenv('WAHA_OWNER_REPLY_ENABLED', 'false')
+    monkeypatch.setenv('WAHA_OWNER_REPLY_CONFIG_FILE', '/must-not-read')
     monkeypatch.setattr(client, 'get_client', lambda *args: pytest.fail('Credentials must not be read'))
     assert send()['status'] == 'disabled'
 
 
-def test_redirect_is_not_followed_even_for_guard_read():
+@pytest.mark.parametrize("client_type", [client._OwnerReplyPrimaryClient, client._OwnerReplyReadClient])
+def test_redirect_is_not_followed_even_for_guard_read(client_type, monkeypatch):
     seen = []
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            seen.append(self.path)
-            self.send_response(302)
-            self.send_header('Location', '/credential-leak')
-            self.end_headers()
-        def log_message(self, *args): pass
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        connection = client._OwnerReplyPersonalClient(base_url=f'http://127.0.0.1:{server.server_port}', api_key='fixture')
-        with pytest.raises(client.WahaAPIError): connection.get('/guard')
-        assert seen == ['/guard']
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+
+    def redirect(self, request):
+        seen.append(request.full_url)
+        headers = Message()
+        headers["Location"] = "http://other.test/redirect"
+        response = addinfourl(BytesIO(b""), headers, request.full_url, code=302)
+        response.msg = "Found"
+        return response
+
+    monkeypatch.setattr(client.urllib.request.HTTPHandler, "http_open", redirect)
+    route = {}
+    if client_type is client._OwnerReplyReadClient:
+        route = dict(logical_session="notify_team", backend_session="default",
+                     expected_me_id=BOT, read_only=True)
+    connection = client_type(base_url="http://example.test", api_key="fixture", **route)
+    with pytest.raises(client.WahaAPIError) as error:
+        connection.get("/health")
+    assert error.value.status == 302
+    assert seen == ["http://example.test/health"]

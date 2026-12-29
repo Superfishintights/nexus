@@ -60,8 +60,8 @@ async function serve(t, handler) {
 test("stored identity and CA override inherited generic owner credentials", t => {
   const { env, write } = fixture(t);
   write("pi-http-url", "https://example.invalid/mcp");
-  write("ct108-ca.pem", "trusted-pem");
-  write("http-ct108-token", "old-owner");
+  write("ca.pem", "trusted-pem");
+  write("unrelated-service-token", "old-owner");
   env.NEXUS_HTTP_BEARER_TOKEN = "inherited-owner";
   assert.throws(() => configuration(env), /pi-http-token/);
   write("pi-http-token", "new");

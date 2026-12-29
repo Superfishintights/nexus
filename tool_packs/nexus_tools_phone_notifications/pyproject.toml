@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nexus-tools-phone-notifications"
 version = "0.1.0"
-description = "Bounded private read tools for the Shoresy notification inbox"
+description = "Bounded private read tools for the notification inbox"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["nexus-core>=0.1.0"]

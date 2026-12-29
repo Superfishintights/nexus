@@ -1,6 +1,6 @@
 # GoCardless Bank Account Data
 
-19 Nexus tools cover the 19 operations in the saved OpenAPI 3.0.3 schema. Each operation has its own module and literal registration metadata. There are no aliases or deprecated placeholders.
+19 Nexus tools cover the 19 operations described by the Bank Account Data API. Each operation has its own module and literal registration metadata. There are no aliases or deprecated placeholders.
 
 Set `GOCARDLESS_SECRET_ID` and `GOCARDLESS_SECRET_KEY` in the existing private Nexus environment file. Optional settings are `GOCARDLESS_URL`, default `https://bankaccountdata.gocardless.com/api/v2`, and `GOCARDLESS_TIMEOUT_S`, default 30 seconds, and `GOCARDLESS_TOKEN_CACHE_FILE`. The default cache is `~/.cache/nexus/gocardless/tokens.json`; the deployed cache is `/run/nexus-state/gocardless/tokens.json`. Add `nexus_tools_gocardless` to `NEXUS_TOOL_PACKAGES`. Do not put secrets in source control.
 
@@ -9,5 +9,3 @@ The shared client acquires and refreshes tokens internally, stores tokens in a r
 Read tools query institutions, agreements, requisitions, account metadata, details, balances and transactions. The transaction filters use YYYY-MM-DD dates. Provider responses retain their original shape. Requisition lists use `limit` and `offset`, and include old connections. Do not assume a historical record grants current account access.
 
 Agreement creation, agreement acceptance, reconfirmation and requisition creation have class `write`. Agreement and requisition deletion have class `destructive`. Token operations have class `admin`. Creating or renewing consent requires the user's approval through the provider and bank flow. Acceptance submits the explicitly supplied end-user IP address and user agent. This pack cannot initiate payments or move funds.
-
-Source schema: `specs/gocardless-bank-account-data.json`. Bulk generator preflight found no collisions, skipped operations or placeholders. Generated modules were then reviewed individually and adapted to the shared authenticated client.

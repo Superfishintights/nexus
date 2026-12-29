@@ -1,7 +1,8 @@
 {
   "source": "playtomic_bot/matchi.py",
-  "sha256": "9920e81c642365bf293e03a9042dfdcebc6afd280ed346687ccd2a170f20dd05",
+  "sha256": "6754bcf291a946696e16535a07dcf333bb68fdfe807a21670c1c7a84acf6612f",
   "snapshot_date": "2026-11-06",
-  "policy": "Byte-for-byte snapshot; update deliberately from the upstream project, preserve output contract.",
-  "update_note": "Require facility, date and sport=5 on the active schedule tab; function signature and output contract unchanged."
+  "policy": "Keep the upstream snapshot digest and the packaged module digest separate.",
+  "update_note": "The packaged module uses the Nexus CLI module name and a generic HTTP user agent. The parser, facility lock and output format are unchanged.",
+  "upstream_sha256": "9920e81c642365bf293e03a9042dfdcebc6afd280ed346687ccd2a170f20dd05"
 }

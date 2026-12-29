@@ -40,6 +40,9 @@ MAX_SNAPSHOT = 64 * 1024 * 1024
 # Keep room for a pair of full revisions, names and review metadata.
 MAX_INVENTORY = 30 * 1024 * 1024
 INTERVAL = 24 * 60 * 60
+# An observation made with older validation rules must be checked again.
+# A reviewed source baseline is independent of this revision.
+CHECK_REVISION = 2
 
 
 def _check(valid, label="invalid_config"):
@@ -478,6 +481,7 @@ def _now():
 def _config_id(sources):
     return digest(
         [
+            CHECK_REVISION,
             sources,
             list(catalog.get_tool_package_names()),
             get_setting(tool_policy.BATCH_READ_TOOLS_ENV),

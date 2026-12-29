@@ -14,7 +14,7 @@ from nexus.tool_catalog import scan_file
 add_tool_pack_paths(("nexus_tools_starling",))
 
 PACK = Path(__file__).resolve().parents[1] / "nexus_tools_starling"
-OPERATIONS = json.loads((PACK / "generation-report.json").read_text())["canonical"]
+OPERATIONS = json.loads((PACK / "operation-contracts.json").read_text())
 PATHS = json.loads((PACK / "openapi.json").read_text())["paths"]
 
 

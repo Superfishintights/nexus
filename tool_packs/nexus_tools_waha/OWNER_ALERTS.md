@@ -1,15 +1,57 @@
-# Proactive owner alerts
+# Alerts from a trusted source
 
-This separate 0.1 route accepts only `alert_id`, its frozen `request_id` and explicit `session="shoresy"`. It never accepts arbitrary text or a recipient. `owner_replies.py`, its origin requirement, generic send restrictions and personal account defaults remain unchanged.
+Follow the [owner tool setup](README.md#owner-only-tools). Copy the
+[environment example](owner-alert.env.example) and
+[configuration example](owner-alert.config.example.json) to private storage.
+Set `WAHA_OWNER_ALERT_CONFIG_FILE` to the absolute JSON path. Only
+`WAHA_OWNER_ALERT_ENABLED=true` permits new alerts.
 
-The assistant first commits a complete immutable intent. Nexus fetches it with a distinct private intent-read credential at `GET /v1/private/owner-alert-intents/{alert_id}`. The device append token must not read or create intents. A separate authenticated GET of the same path followed by `/eligibility` must return `{eligible:true,reason:null}` only while current work revision, source evidence, STOP, action/send gates and question intake permit sending. Nexus checks that current eligibility before its claim and immediately before its POST. False, unavailable and malformed results fail closed. Duplicates read only the immutable object and do not require current eligibility. The immutable endpoint returns the raw object, including schema_version 1, IDs, work_id, nonempty source_refs, exact owner_chat_id/owner_sender_id/owner_account_id, distinct shoresy_account_id, session shoresy, body, policy_version, eligible true, not_before, expires_at and payload_hash. Optional question_id and positive question_revision appear together. Times require RFC3339 offsets. The hash is SHA256 of all fields except payload_hash, JSON with sorted keys, separators comma/colon, ensure_ascii false and UTF-8 encoding. Unknown fields reject. The hash binds content but does not authenticate its origin. Authentication and the private trusted executor provide that boundary.
+Use the same verified owner phone ID for `owner_chat_id`, `owner_sender_id`
+and `owner_account_id`. Set `sender_account_id` to the distinct isolated
+sender's phone ID. Set a persistent `ledger_path` and agree on a
+`policy_version` with the intent source.
 
-`WAHA_SHORESY_OWNER_ALERT_ENABLED` must equal the literal string `true` to submit new alerts. The separate `WAHA_SHORESY_OWNER_ALERT_CONFIG_FILE` points to a runtime-owned private mode 0600 JSON configuration. The example contains synthetic identities only. Use a private mode 0700 persistent ledger directory and mode 0600 token file. The intent origin must use a loopback or RFC1918/ULA IP address, no path, credentials or query. Redirects reject. These templates do not deploy a listener, enable gates or restart Nexus.
+```python
+load_tool("waha.send_owner_alert")("alert-1", "request-1", session="notifications")
+load_tool("waha.get_owner_alert_receipt")("request-1", session="notifications")
+```
 
-The configured owner chat, sender and personal account must match each other. Both live accounts are verified before an attempt and again before its one POST, with logical Shoresy WORKING and its existing isolated read-only route intact. The narrowly scoped transport submits to the configured owner only, has link previews off and adds no invented reply origin. It validates the returned outgoing direct-message ID against the owner or a verified LID mapping.
+The caller supplies only the alert ID, its committed request ID and the
+explicit session. The trusted source supplies the immutable text and account
+bindings. Use a dedicated read-only bearer token in `intent_token_file` with
+mode `0600`. Set `intent_base_url` to an HTTP or HTTPS origin with a loopback,
+RFC 1918 or IPv6 unique local address. Omit credentials, paths, queries and
+fragments. Redirects are refused.
 
-The private SQLite ledger has independent UNIQUE constraints for alert_id and request_id. It records a durable claim before network submission. Identical repeated calls return their receipt. A changed ID pair, payload or identity scope rejects. Timeout, invalid response and any interruption after claim remain uncertain with retry_allowed false. Submission does not prove recipient delivery. Do not change IDs to work around uncertainty. Retain this ledger through rollback and never restore it behind a submitted attempt.
+## Source contract
 
-`get_owner_alert_receipt` works with the gate off while configuration remains present. It does not contact WAHA or the assistant. An identical already-claimed request returns its receipt after intent expiry; the source intent must remain immutable and retained. With the gate on, a repeated send validates the retained intent before returning the receipt. With the gate off, a repeated send reads the frozen receipt without any network access. A fresh request with the gate off cannot submit.
+`GET /v1/private/owner-alert-intents/{alert_id}` must return a JSON object
+no larger than 64 KiB. Include these fields and no others except the optional
+pair below.
 
-Install/reload this source only at the coordinator's approved deployment stage. Recursive WAHA catalog scanning discovers `owner_alerts.py` without shared registration edits. Include these new files in the deployed WAHA pack. No live send is part of source validation.
+- `schema_version` equal to `1`, `alert_id`, `request_id`, `work_id` and
+  `source_refs` containing 1 to 100 nonempty objects.
+- `owner_chat_id`, `owner_sender_id`, `owner_account_id`, `sender_account_id`,
+  `session` and `policy_version` matching the configuration.
+- `eligible` equal to `true`, `not_before` and `expires_at` with RFC 3339
+  time zone offsets. The start is inclusive and the end is exclusive.
+- `body` containing 1 to 4,000 characters with nonblank content and no NUL.
+- `payload_hash` containing the lowercase SHA-256 hex digest of the other
+  fields. Serialize as UTF-8 JSON with sorted keys, compact separators and
+  `ensure_ascii=False`. The digest checks content integrity. Authenticate the
+  source separately.
+
+Optional `question_id` and positive integer `question_revision` must appear
+together. For new submissions, an authenticated GET of the same path with
+`/eligibility` appended must return `{"eligible": true}` only while sending
+is permitted. The tool checks this before claiming the attempt and again
+before submitting it. An unavailable or negative check blocks the send.
+
+Each alert ID and request ID belongs to one attempt. Keep the original intent
+available for duplicate checks, even after expiry. With the gate off, repeated
+requests and receipt lookups use the local ledger without contacting the
+source or WAHA. Preserve uncertain attempts and never assign replacement IDs.
+
+## Existing producers
+
+Set `WAHA_OWNER_SENDER_SESSION` to the exact pre-existing, non-default session. Keep the same account IDs and ledger. If your existing configuration uses `<session>_account_id`, keep that field in both the private configuration and the signed-off alert record. Its name is part of the payload digest. The gateway requires one matching sender field and refuses ambiguous or mismatched names. New configurations use `sender_account_id`. Never rename fields in a pending record or replay a previous submission.

@@ -1,65 +1,35 @@
-# Inactive Shoresy owner replies
+# Replies to a verified owner message
 
-This extension is implemented and tested locally. It is not enabled or deployed
-to the shared gateway. The existing logical Shoresy route remains read-only.
-No real WhatsApp message, webhook, sender or service was activated for this work.
-
-The separate tool accepts only a quoted text reply to the configured owner.
-It has no recipient argument and requires explicit `session="shoresy"`.
+Follow the [owner tool setup](README.md#owner-only-tools). Copy the
+[environment example](owner-reply.env.example) and
+[configuration example](owner-reply.config.example.json) to private storage.
+Point `WAHA_OWNER_REPLY_CONFIG_FILE` at the absolute JSON path. Set
+`owner_chat_id` to the default account's phone ID and `expected_me_id` to
+the isolated sender's phone ID. Set a persistent `ledger_path`.
+Only `WAHA_OWNER_REPLY_ENABLED=true` permits replies.
 
 ```python
 load_tool("waha.send_owner_reply")(
-    origin_message_id="false_123456789@lid_ORIGINAL",
-    text="Reviewed reply text",
-    request_id="stable-outbox-record-id",
-    session="shoresy",
+    origin_message_id="false_447700900123@c.us_ORIGINAL",
+    text="Your request is complete.",
+    request_id="reply-1",
+    session="notifications",
 )
-load_tool("waha.get_owner_reply_receipt")(
-    "stable-outbox-record-id", session="shoresy"
-)
+load_tool("waha.get_owner_reply_receipt")("reply-1", session="notifications")
 ```
 
-`request_id` accepts 1 to 128 letters, digits, dots, underscores, colons or
-hyphens, starting with a letter or digit. Reply text is nonblank and at most
-4,000 characters. Preserve the original full incoming message ID. Phone and LID
-IDs are supported, but every LID must resolve through the same verified Shoresy
-backend to the configured owner. An unverified alias is refused.
+Keep the original full message ID. The tool retrieves the message from the
+selected account and verifies an incoming direct text from the owner within
+the last 24 hours. It allows five minutes of clock skew into the future.
+Any LID must resolve to the expected phone ID on the same backend. Groups,
+media and messages beginning with `!` after leading whitespace are excluded.
 
-Before a first attempt, the route checks both account identities, requires a
-distinct working Shoresy account, and re-fetches the exact incoming message.
-The origin must belong to the owner DM, be incoming text addressed to Shoresy,
-and be within the last 24 hours. Five minutes of future-clock allowance is
-permitted. Existing `!paddy` and `!plex` messages remain with their handlers.
-Groups, arbitrary recipients, media, mentions and link previews are excluded.
-All guard reads and the one text POST refuse redirects. Account identity is
-checked again immediately before the POST.
+Supply 1 to 4,000 characters of nonblank text without NUL. The tool quotes the
+verified message, disables link previews and refuses redirects. The ledger
+binds each request ID to the origin and a digest of the content. A duplicate
+returns the recorded outcome. Changing the origin or text under that ID fails.
 
-## Durable outcomes
-
-The tool returns `request_id`, `status`, `session`, `origin_message_id`,
-`message_id`, `retry_allowed`, `duplicate` and `reason`.
-
-| Status | Meaning |
-| --- | --- |
-| `disabled` | This call sent nothing and did not consult the ledger. An earlier attempt may still exist. |
-| `not_found` | The current preserved ledger has no record for this request. Receipt lookup only. |
-| `submitted` | WAHA returned a valid outgoing owner-chat message ID. This does not prove delivery or reading. |
-| `uncertain` | The request was claimed but its outcome cannot be established. No automatic retry is allowed. |
-
-The private SQLite ledger commits the stable request ID and a digest of the
-origin and text before calling WAHA. It does not store the reply body. Repeating
-the same request ID and content returns its stored outcome. Changing the content
-under an existing ID fails. A timeout, invalid acknowledgement or interrupted
-process leaves the request uncertain. An in-flight duplicate is also uncertain
-until the first attempt records its result. `retry_allowed` is always false.
-
-This is at most one attempt per preserved request ID, not provider-wide
-idempotency or exactly-once delivery. A new ID can produce a new attempt. Never
-change IDs to retry an uncertain request. Never discard, restore an older copy
-of, or switch away from this ledger while a sender can run. The ledger binds to
-the configured account pair and refuses reuse for a different pair. Receipt
-lookup reports local evidence; it does not contact WhatsApp for delivery status.
-
-Preflight failures raise before a new claim. Once the claim exists, even an
-error during the final identity check is conservatively held as uncertain.
-Raw exception bodies and credentials do not enter receipts.
+With the gate off, both tools return `disabled` without consulting the ledger.
+With the gate on, receipt lookup returns `not_found`, `submitted` or
+`uncertain`. An interruption after the durable claim leaves an uncertain
+attempt. Preserve the ledger and request ID.

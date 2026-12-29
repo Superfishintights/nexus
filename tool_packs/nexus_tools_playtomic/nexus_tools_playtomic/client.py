@@ -1,4 +1,4 @@
-"""Compatibility adapter using the deployed WhatsApp bot's website transport."""
+"""Playtomic website adapter for an operator-supplied venue registry."""
 from __future__ import annotations
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,7 @@ def _config() -> PlaytomicConfig:
         http_timeout_seconds=20,
     )
 
-def list_stoke_venues(include_unconfigured: bool = False) -> list[dict[str, Any]]:
+def list_configured_venues(include_unconfigured: bool = False) -> list[dict[str, Any]]:
     # Website transport has a curated registry, not geographic discovery.
     return bot.list_venues(include_unconfigured=include_unconfigured, config=_config())
 

@@ -15,17 +15,17 @@ from .owner_reply_state import message_id, validate_request_id
 class OwnerMessageService:
     """A durable claim permits one submission attempt, including after restart."""
 
-    def __init__(self, transport=None, *, ledger_path=None, owner_account_id=None,
-                 shoresy_account_id=None, enabled=False):
+    def __init__(self, transport=None, *, session: str, ledger_path=None, owner_account_id=None,
+                 sender_account_id=None, enabled=False):
+        self.session = session
         self.transport = transport
         self.ledger_path = Path(ledger_path) if ledger_path else None
         self.owner_account_id = owner_account_id
-        self.shoresy_account_id = shoresy_account_id
+        self.sender_account_id = sender_account_id
         self.enabled = enabled
 
-    @staticmethod
-    def _result(request_id, *, status, outgoing=None, duplicate=False, reason=None):
-        return {"request_id": request_id, "status": status, "session": "shoresy",
+    def _result(self, request_id, *, status, outgoing=None, duplicate=False, reason=None):
+        return {"request_id": request_id, "status": status, "session": self.session,
             "message_id": outgoing, "retry_allowed": False, "duplicate": duplicate,
             "reason": reason}
 
@@ -52,8 +52,8 @@ class OwnerMessageService:
             connection.execute("""CREATE TABLE IF NOT EXISTS owner_messages (
                 request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, status TEXT NOT NULL,
                 outgoing TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
-            scope = hashlib.sha256(json.dumps(["shoresy", self.owner_account_id,
-                self.shoresy_account_id], separators=(",", ":")).encode()).hexdigest()
+            scope = hashlib.sha256(json.dumps([self.session, self.owner_account_id,
+                self.sender_account_id], separators=(",", ":")).encode()).hexdigest()
             connection.execute("INSERT OR IGNORE INTO owner_message_scope VALUES (1, ?)", (scope,))
             if connection.execute("SELECT value FROM owner_message_scope WHERE id=1").fetchone()[0] != scope:
                 raise ValueError("Owner-message ledger belongs to different account identities")
@@ -82,7 +82,7 @@ class OwnerMessageService:
         validate_request_id(request_id)
         if not isinstance(text, str) or not text.strip() or len(text) > 4000 or "\x00" in text:
             raise ValueError("Owner-message text must contain 1-4000 characters without NUL")
-        fingerprint = hashlib.sha256(json.dumps([self.owner_account_id, self.shoresy_account_id, text],
+        fingerprint = hashlib.sha256(json.dumps([self.owner_account_id, self.sender_account_id, text],
             ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
         if self.ledger_path is None:
             return self._result(request_id, status="disabled", reason="owner_message_gate_disabled")

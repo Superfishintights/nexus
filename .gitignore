@@ -12,12 +12,6 @@ venv/
 !.env.example
 AGENTS.md
 .codex
-!.codex/
-.codex/*
-!.codex/skills/
-.codex/skills/*
-!.codex/skills/legacy-toolpack-migration/
-!.codex/skills/legacy-toolpack-migration/**
 .omx/
 
 # Runtime credentials and user state never belong in source control.
@@ -32,3 +26,8 @@ work/
 # Local pack selection written by the Nexus Compose CLI.
 /compose.override.yaml
 /.nexus-build-*.yaml
+/BRIEF.md
+/PLAN.md
+/IMPROVEMENT_PLAN.md
+/docs/running-source.md
+**/PLAN.md

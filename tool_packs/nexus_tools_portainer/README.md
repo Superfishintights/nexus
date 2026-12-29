@@ -2,9 +2,7 @@
 
 Focused Nexus tool pack for Portainer status checks and Docker container control.
 
-This pack intentionally does not wrap the full Portainer API. It covers the practical
-surface needed to find Portainer environments, locate Plex/media containers, inspect
-container state, and start/stop/restart containers through Portainer's Docker proxy.
+Use the pack to select a Portainer environment, inspect Docker containers and start, stop or restart a specific container. Stack and service controls are outside the supported API.
 
 ## Settings
 
@@ -22,23 +20,8 @@ Optional:
 
 - `PORTAINER_TIMEOUT_S`: Request timeout in seconds. Defaults to `30`.
 
-## Scope
+## Use the pack
 
-Included tools:
+Run `nexus install portainer` from the Docker checkout. For Python installations, install this package and include `nexus_tools_portainer` in `NEXUS_TOOL_PACKAGES`.
 
-- Server health/status/version: cheap readiness checks.
-- Environment listing and lookup: needed to pick the Docker endpoint.
-- Container list/search/inspect/status: needed to find Plex/media services and verify state.
-- Container start/stop/restart: the focused control surface requested for the Plex server.
-
-Stack/service controls are intentionally left out for now. They are useful in some Portainer
-setups, but container control is the shared denominator for Plex/media service recovery and
-keeps this pack small enough to validate without live Portainer access.
-
-## Install
-
-```bash
-pip install -e .
-```
-
-Then include `nexus_tools_portainer` in `NEXUS_TOOL_PACKAGES`.
+Check server status first, then select an environment and confirm the exact container ID. Starting, stopping or restarting a container affects running workloads. Grant those operations only to clients that need them.

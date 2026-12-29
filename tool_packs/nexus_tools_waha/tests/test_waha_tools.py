@@ -136,7 +136,7 @@ def test_send_file_url_accepts_only_public_http_targets(monkeypatch):
     monkeypatch.setattr(
         api.socket,
         "getaddrinfo",
-        lambda *args, **kwargs: [(2, 1, 6, "", ("93.184.216.34", 443))],
+        lambda *args, **kwargs: [(api.socket.AF_INET6, 1, 6, "", ("64:ff9b::192.0.2.1", 443, 0, 0))],
     )
 
     api.send_file_url(
@@ -156,7 +156,7 @@ def test_send_file_url_rejects_private_or_non_http_targets(monkeypatch):
         lambda *args, **kwargs: [(2, 1, 6, "", ("192.0.2.10", 80))],
     )
 
-    for url in ("http://internal.example/file", "file:///etc/passwd"):
+    for url in ("http://internal.example/file", "file:///path/to/report.pdf"):
         try:
             api.send_file_url(
                 "447700900123@c.us",
@@ -176,7 +176,7 @@ def test_send_video_url_uses_inline_video_endpoint(monkeypatch):
     monkeypatch.setattr(
         api.socket,
         "getaddrinfo",
-        lambda *args, **kwargs: [(2, 1, 6, "", ("93.184.216.34", 443))],
+        lambda *args, **kwargs: [(api.socket.AF_INET6, 1, 6, "", ("64:ff9b::192.0.2.1", 443, 0, 0))],
     )
 
     api.send_video_url(
@@ -342,7 +342,7 @@ def test_local_uploads_require_exact_chat_id_and_matching_media_type(
     source = tmp_path / "file.bin"
     source.write_bytes(b"abc")
 
-    for chat_id in ("Alex", "447700900123", "all", "a b@c.us"):
+    for chat_id in ("Example contact", "447700900123", "all", "a b@c.us"):
         try:
             api.send_file_local(chat_id, str(source))
         except ValueError:
@@ -360,11 +360,11 @@ def test_local_uploads_require_exact_chat_id_and_matching_media_type(
 
 
 def test_adapter_refuses_legacy_health_before_send(monkeypatch):
-    adapter = client.WahaAdapterPollClient('http://adapter.test:3015', 'token')
+    adapter = client.WahaAdapterPollClient('http://adapter.test', 'token')
     calls = []
     def request(method, path, **kwargs):
         calls.append((method, path))
-        return {'ok': True, 'transport': 'baileys'}
+        return {'ok': True, 'transport': 'other'}
     monkeypatch.setattr(adapter, 'request', request)
     import pytest
     with pytest.raises(RuntimeError, match="transport='waha'"):
@@ -373,7 +373,7 @@ def test_adapter_refuses_legacy_health_before_send(monkeypatch):
 
 
 def test_adapter_checks_live_transport_every_operation(monkeypatch):
-    adapter = client.WahaAdapterPollClient('http://adapter.test:3015', 'token')
+    adapter = client.WahaAdapterPollClient('http://adapter.test', 'token')
     calls = []
     def request(method, path, **kwargs):
         calls.append((method, path))
@@ -425,15 +425,15 @@ def test_presence_scope_validation_and_native_reaction(monkeypatch):
 def test_poll_context_options_and_action_id_survive_adapter_call(monkeypatch):
     fake = FakeClient()
     monkeypatch.setattr(api, 'get_poll_client', lambda session="default": fake)
-    result = api.send_poll('123@g.us','Test only',[{'id':'safe','text':'Safe test'}, {'id':'cancel','text':'Cancel test'}], action_id='migration-test')
+    result = api.send_poll('123@g.us','Test only',[{'id':'safe','text':'Safe test'}, {'id':'cancel','text':'Cancel test'}], action_id='example-action')
     assert fake.calls[0][1] == '/send-poll'
-    assert fake.calls[0][2]['context'] == {'actionId':'migration-test'}
+    assert fake.calls[0][2]['context'] == {'actionId':'example-action'}
     assert fake.calls[0][2]['options'][0]['id'] == 'safe'
     assert set(result) == {'ok','pollMessageId','key'}
 
 
 def test_session_metadata_hides_webhook_secrets_without_mutating_upstream(monkeypatch):
-    original = {'name':'default','status':'WORKING','config':{'webhooks':[{'url':'http://adapter/events','events':['message.any'],'hmac':{'key':'private-secret'},'customHeaders':[{'name':'Authorization','value':'Bearer private'}]}]}}
+    original = {'name':'default','status':'WORKING','config':{'webhooks':[{'url':'http://adapter.test/events','events':['message.any'],'hmac':{'key':'private-secret'},'customHeaders':[{'name':'Authorization','value':'Bearer private'}]}]}}
     fake = FakeClient()
     fake.get = lambda *args, **kwargs: original if args[0].endswith('/default') else [original]
     monkeypatch.setattr(api, 'get_client', lambda session="default": fake)

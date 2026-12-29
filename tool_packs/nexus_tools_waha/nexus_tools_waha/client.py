@@ -429,13 +429,20 @@ def _get_session_client(session: str, *, control: bool) -> WahaClient:
 
 
 def get_client(session: str = "default") -> WahaClient:
-    """Select explicit session credentials; omitted session remains the owner's account."""
+    """Select the requested session's credentials. Omission selects default."""
     return _get_session_client(session, control=False)
 
 
 def get_control_client(session: str = "default") -> WahaClient:
     """Return only the selected session's lifecycle and pairing credentials."""
     return _get_session_client(session, control=True)
+
+
+def _require_owner_session(session: str) -> None:
+    """Only the configured secondary session may use the owner tools."""
+    _validate_session(session)
+    if session == "default" or session != get_setting("WAHA_OWNER_SENDER_SESSION"):
+        raise ValueError("Owner tools require an explicit non-default session matching WAHA_OWNER_SENDER_SESSION")
 
 
 class _NoOwnerReplyRedirects(urllib.request.HTTPRedirectHandler):
@@ -449,29 +456,30 @@ class _OwnerReplyReadClient(RoutedWahaClient):
         return urllib.request.build_opener(_NoOwnerReplyRedirects()).open(request, timeout=self.timeout_s)
 
 
-class _OwnerReplyPersonalClient(WahaClient):
+class _OwnerReplyPrimaryClient(WahaClient):
     def _open(self, request):
         return urllib.request.build_opener(_NoOwnerReplyRedirects()).open(request, timeout=self.timeout_s)
 
 
 class _OwnerReplyTransport:
     """Only the gated service receives this fixed-account text transport."""
-    def __init__(self, routed, personal, owner_chat_id, expected_me_id):
+    def __init__(self, routed, primary, owner_chat_id, expected_me_id):
         self.routed = routed
-        self.personal = personal
+        self.primary = primary
         self.owner_chat_id = owner_chat_id
         self.expected_me_id = expected_me_id
 
     def _accounts(self):
-        personal = self.personal.get('/api/sessions/default/me')
-        shoresy = self.routed.get('/api/sessions/shoresy/me')
-        session = self.routed.get('/api/sessions/shoresy')
-        if not isinstance(personal, dict) or personal.get('id') != self.owner_chat_id:
-            raise ValueError('Configured owner does not match the verified personal account')
-        if not isinstance(shoresy, dict) or shoresy.get('id') != self.expected_me_id:
-            raise ValueError('Shoresy account identity changed')
+        primary = self.primary.get('/api/sessions/default/me')
+        session_path = f'/api/sessions/{self.routed.logical_session}'
+        sender = self.routed.get(session_path + '/me')
+        session = self.routed.get(session_path)
+        if not isinstance(primary, dict) or primary.get('id') != self.owner_chat_id:
+            raise ValueError('Configured owner does not match the verified primary account')
+        if not isinstance(sender, dict) or sender.get('id') != self.expected_me_id:
+            raise ValueError('Sender account identity changed')
         if self.expected_me_id == self.owner_chat_id or not isinstance(session, dict) or session.get('status') != 'WORKING':
-            raise ValueError('The distinct Shoresy account must be WORKING')
+            raise ValueError('The distinct sender account must be WORKING')
 
     def _same_person(self, actual, expected):
         if isinstance(actual, dict):
@@ -480,13 +488,13 @@ class _OwnerReplyTransport:
             return True
         if not isinstance(actual, str) or not re.fullmatch(r'[1-9][0-9]{4,20}@lid', actual):
             return False
-        mapping = self.routed.get('/api/shoresy/lids/' + urllib.parse.quote(actual, safe=''))
+        mapping = self.routed.get(f'/api/{self.routed.logical_session}/lids/' + urllib.parse.quote(actual, safe=''))
         return isinstance(mapping, dict) and mapping.get('lid') == actual and mapping.get('pn') == expected
 
     def verify_origin(self, origin):
         from .owner_reply_state import message_id
         self._accounts()
-        path = '/api/shoresy/chats/' + urllib.parse.quote(self.owner_chat_id, safe='') + '/messages/' + urllib.parse.quote(origin, safe='')
+        path = f'/api/{self.routed.logical_session}/chats/' + urllib.parse.quote(self.owner_chat_id, safe='') + '/messages/' + urllib.parse.quote(origin, safe='')
         message = self.routed.get(path, params={'downloadMedia': False})
         if not isinstance(message, dict) or message_id(message.get('id')) != origin or message.get('fromMe') is not False:
             raise ValueError('Origin is not the exact incoming owner message')
@@ -504,8 +512,8 @@ class _OwnerReplyTransport:
         body = message.get('body')
         if not isinstance(body, str) or not body.strip() or message.get('hasMedia') is True:
             raise ValueError('Origin must be an incoming text message')
-        if re.match(r'^!(?:paddy|plex)(?:\s|$)', body.strip(), re.IGNORECASE):
-            raise ValueError('Origin belongs to an existing Paddy or Plex handler')
+        if body.lstrip().startswith('!'):
+            raise ValueError('Command messages cannot be used as reply origins')
         return origin
 
     def submit_text(self, origin, text):
@@ -524,11 +532,10 @@ class _OwnerReplyTransport:
 def get_owner_reply_client(session: str):
     """Separate operator gate. Never relax or mutate the existing read-only route."""
     from .owner_reply_state import OwnerReplyService
-    if session != 'shoresy':
-        raise ValueError('Owner replies require explicit session=shoresy')
-    if get_setting('WAHA_SHORESY_OWNER_REPLY_ENABLED') != 'true':
-        return OwnerReplyService()
-    path = get_setting('WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE') or ''
+    _require_owner_session(session)
+    if get_setting('WAHA_OWNER_REPLY_ENABLED') != 'true':
+        return OwnerReplyService(session=session)
+    path = get_setting('WAHA_OWNER_REPLY_CONFIG_FILE') or ''
     if not path or not Path(path).is_absolute():
         raise ValueError('An absolute owner-reply configuration path is required')
     try:
@@ -542,20 +549,20 @@ def get_owner_reply_client(session: str):
         if not isinstance(config[field], str) or not re.fullmatch(r'[1-9][0-9]{6,14}@c\.us', config[field]):
             raise ValueError('Owner-reply identities must be exact phone-number account IDs')
     if config['owner_chat_id'] == config['expected_me_id']:
-        raise ValueError('Owner and Shoresy identities must be distinct')
+        raise ValueError('Owner and sender identities must be distinct')
     if not isinstance(config['ledger_path'], str) or not Path(config['ledger_path']).is_absolute():
         raise ValueError('Owner-reply ledger must use an absolute persistent path')
-    routed = get_client('shoresy')
-    if not isinstance(routed, RoutedWahaClient) or routed.read_only is not True or routed.logical_session != 'shoresy' or routed.expected_me_id != config['expected_me_id']:
-        raise ValueError('Owner replies require the existing isolated read-only Shoresy route')
+    routed = get_client(session)
+    if not isinstance(routed, RoutedWahaClient) or routed.read_only is not True or routed.logical_session != session or routed.expected_me_id != config['expected_me_id']:
+        raise ValueError('Owner replies require an isolated read-only sender route')
     dedicated = _OwnerReplyReadClient(base_url=routed.base_url, api_key=routed.api_key,
-                timeout_s=min(routed.timeout_s, 20), logical_session='shoresy',
+                timeout_s=min(routed.timeout_s, 20), logical_session=session,
                 backend_session=routed.backend_session, expected_me_id=routed.expected_me_id, read_only=True)
-    personal = get_client('default')
-    personal_read = _OwnerReplyPersonalClient(base_url=personal.base_url, api_key=personal.api_key,
-                                             timeout_s=min(personal.timeout_s, 20))
-    transport = _OwnerReplyTransport(dedicated, personal_read, config['owner_chat_id'], config['expected_me_id'])
-    return OwnerReplyService(transport, config['ledger_path'], config['owner_chat_id'], config['expected_me_id'])
+    primary = get_client('default')
+    primary_read = _OwnerReplyPrimaryClient(base_url=primary.base_url, api_key=primary.api_key,
+                                             timeout_s=min(primary.timeout_s, 20))
+    transport = _OwnerReplyTransport(dedicated, primary_read, config['owner_chat_id'], config['expected_me_id'])
+    return OwnerReplyService(transport, config['ledger_path'], config['owner_chat_id'], config['expected_me_id'], session=session)
 
 
 class WahaAdapterPollClient:
@@ -587,7 +594,7 @@ class WahaAdapterPollClient:
             raise RuntimeError("WAHA adapter poll connection failed; send outcome may be uncertain") from None
 
     def _verify_transport(self):
-        # Check every call so an adapter rollback cannot silently restore Baileys.
+        # Never send through an adapter that switched transports.
         health = self.request("GET", "/health")
         if not isinstance(health, dict) or health.get("transport") != "waha":
             raise RuntimeError("Poll adapter must report transport='waha'; legacy transport is refused")

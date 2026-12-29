@@ -1,6 +1,6 @@
 """Bounded, anonymous, read-only Draycott MATCHi schedule lookup.
 
-Run with ``python -m playtomic_bot.matchi YYYY-MM-DD --start 09:00 --end 13:00``.
+Run with ``python -m nexus_tools_matchi.provider YYYY-MM-DD --start 09:00 --end 13:00``.
 Publicly advertised durations and composed free windows remain separate.
 """
 from __future__ import annotations
@@ -218,7 +218,7 @@ def parse_schedule(
 def _public_get(path: str, params: Any) -> requests.Response:
     response = requests.get(BASE_URL + path, params=params, timeout=20, allow_redirects=False,
                             headers={"Accept": "application/json" if "Prices" in path else "text/html",
-                                     "User-Agent": "paddy-matchi-readonly/0.1"})
+                                     "User-Agent": "nexus-matchi-readonly/0.1"})
     if response.is_redirect or response.status_code in {401, 403, 429}:
         raise MatchiUnavailableError(f"MATCHi public access unavailable, HTTP {response.status_code}")
     response.raise_for_status()

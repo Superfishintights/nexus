@@ -10,7 +10,7 @@ This package contains:
 
 ## Execution boundary
 
-Phase 1 keeps the host/runner contract explicit:
+The Python modules separate discovery, authorisation and execution.
 
 - `server.py` is the host boundary. It owns MCP entrypoints, tool discovery,
   active policy resolution, and the decision to execute model-authored code.
@@ -48,7 +48,7 @@ Configure installed tool packs with `NEXUS_TOOL_PACKAGES`, for example:
 export NEXUS_TOOL_PACKAGES="nexus_tools_jira,nexus_tools_n8n"
 ```
 
-For full monorepo documentation, see the repository root `README.md`.
+See the [quick start](../README.md) for Docker. The [source checker](../docs/source-updates.md) compares installed packages and selected upstream definitions.
 
 ## Discover tools by service and operation class
 
@@ -97,18 +97,16 @@ verify a provider's behavior. Inspect `TOOLS.get_tool(name)` before invocation.
 MCP clients can use `search_tools` directly. It accepts the same filters and
 offset and returns the same page
 fields, plus `success` and the active `policy`. Its `totalMatches` now means the
-full matching count; use `returnedCount` for the size of this page. The deployed
-namespace-list endpoint and its provider descriptions are unchanged.
+full matching count; use `returnedCount` for the size of this page.
 
 Every page inside one `run_code` call uses the same catalog snapshot. Separate
 MCP search calls refresh the catalog, so their results can change if tools are
-installed or the policy changes between requests. These capabilities belong to
-the Python runtime; the TypeScript runtime is unchanged.
+installed or the policy changes between requests.
 
 
-## Phase-1 benchmark harness
+## Local benchmarks
 
-Run `python -m nexus.benchmark_phase1` to capture a JSON baseline under `.omx/benchmarks/`.
+Run `python -m nexus.benchmark_phase1` to capture a JSON baseline in the default benchmark output directory.
 The harness measures catalog search, canonical tool lookup, trivial `run_code`, and lazy `TOOLS.search(...)` execution so later runtime changes can be compared against a stored control.
 
 Use `NEXUS_RUN_CODE_MODE=oneshot` to force the legacy spawn-per-call path when benchmarking or debugging.

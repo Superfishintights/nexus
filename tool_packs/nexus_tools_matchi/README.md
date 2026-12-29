@@ -5,7 +5,7 @@ requires no account or credentials. The facility, sport and URLs are fixed.
 
 ```python
 RESULT = load_tool("matchi.get_availability")(
-    "2026-11-08", start_time="09:00", end_time="15:30", duration=90
+    "YYYY-MM-DD", start_time="09:00", end_time="15:30", duration=90
 )
 ```
 
@@ -44,18 +44,6 @@ that check. A wrong, blank or missing active sport fails explicitly.
 
 ## Provider source and installation
 
-`provider.py` is a byte-for-byte snapshot of the self-contained
-`playtomic_bot/matchi.py`. `upstream.json` records its source path, date and SHA-256.
-The Nexus deployment has no installed `playtomic_bot` package, so this pack
-ships only that reviewed module. It does not import or copy the upstream CLI,
-commands, Playtomic config, workers or venue registry. Update the snapshot
-deliberately with its provenance and tests when the provider changes.
+Use `nexus install matchi` from the Docker checkout. For Python installations, install this package and include `nexus_tools_matchi` in `NEXUS_TOOL_PACKAGES`. The package requires Nexus core, `requests` and London time zone data.
 
-Install this package and append `nexus_tools_matchi` to the existing
-`NEXUS_TOOL_PACKAGES` list. Keep all existing package entries. Runtime dependencies
-are Nexus core and `requests>=2.31`. No new service is required.
-
-The public website response is not a stable published API. This wrapper
-preserves the reviewed provider's contract rather than adding a generic MATCHi
-client. Exact freshness is reported in each response; old validation results
-do not prove current availability or price.
+The public website can change without notice. The packaged parser keeps its original schedule restrictions. Only the command example and HTTP client label are adapted for Nexus. The [source record](nexus_tools_matchi/upstream.json) contains both the upstream and installed module digests.

@@ -52,8 +52,4 @@ these operations. Archive and restore report the item ID on success.
 
 ```bash
 PYTHONPATH=.:tool_packs/nexus_tools_vaultwarden .venv/bin/python -m pytest -q tool_packs/nexus_tools_vaultwarden/tests
-SKILL_DIR="${NEXUS_TOOL_BUILDER_HOME:-$HOME/.codex/skills/nexus-tool-builder}"
-.venv/bin/python "$SKILL_DIR/scripts/validate_nexus_toolset.py" \
-  --service-dir tool_packs/nexus_tools_vaultwarden/nexus_tools_vaultwarden \
-  --namespace vaultwarden
 ```

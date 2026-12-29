@@ -1,4 +1,4 @@
-"""Inactive owner-reply contract and durable send-once state, without real sends."""
+"""Owner reply validation and durable receipt handling."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ OWNER = "447700900123@c.us"
 BOT = "447700900456@c.us"
 ORIGIN = f"false_{OWNER}_ORIGIN123"
 OUTGOING = f"true_{OWNER}_OUTGOING123"
-REQUEST_ID = "outbox-20261106:one"
+REQUEST_ID = "outbox-example:one"
 TEXT = "Reviewed fixture reply"
 
 
@@ -57,7 +57,7 @@ def ledger(tmp_path):
 
 def service(ledger, transport, **kwargs):
     return OwnerReplyService(
-        transport=transport, ledger_path=str(ledger),
+        transport=transport, session=kwargs.pop("session", "notify_team"), ledger_path=str(ledger),
         owner_chat_id=kwargs.pop("owner_chat_id", OWNER),
         expected_me_id=kwargs.pop("expected_me_id", BOT), **kwargs,
     )
@@ -66,7 +66,7 @@ def service(ledger, transport, **kwargs):
 def assert_receipt(result, status):
     assert result["request_id"] == REQUEST_ID
     assert result["status"] == status
-    assert result["session"] == "shoresy"
+    assert result["session"] == "notify_team"
     assert result["retry_allowed"] is False
 
 
@@ -189,7 +189,7 @@ def test_concurrent_duplicate_claims_perform_one_submission(ledger):
     assert_receipt(first.receipt(REQUEST_ID), "submitted")
 
 
-@pytest.mark.parametrize("changes", [{"owner_chat_id": "447700900999@c.us"}, {"expected_me_id": "447700900888@c.us"}])
+@pytest.mark.parametrize("changes", [{"owner_chat_id": "447700900999@c.us"}, {"expected_me_id": "447700900888@c.us"}, {"session": "another"}])
 def test_ledger_scope_cannot_change_after_creation(ledger, changes):
     service(ledger, FakeTransport()).send(ORIGIN, TEXT, REQUEST_ID)
     with pytest.raises((ValueError, RuntimeError, PermissionError)):
@@ -247,70 +247,73 @@ def test_invalid_incoming_id_fails_before_transport(ledger, origin):
 
 @pytest.mark.parametrize("value", [None, "", "false", "TRUE", "1"])
 def test_factory_disabled_by_default_without_config_or_credentials(monkeypatch, tmp_path, value):
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
     if value is None:
-        monkeypatch.delenv("WAHA_SHORESY_OWNER_REPLY_ENABLED", raising=False)
+        monkeypatch.delenv("WAHA_OWNER_REPLY_ENABLED", raising=False)
     else:
-        monkeypatch.setenv("WAHA_SHORESY_OWNER_REPLY_ENABLED", value)
-    monkeypatch.setenv("WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE", str(tmp_path / "missing.json"))
+        monkeypatch.setenv("WAHA_OWNER_REPLY_ENABLED", value)
+    monkeypatch.setenv("WAHA_OWNER_REPLY_CONFIG_FILE", str(tmp_path / "missing.json"))
     monkeypatch.setattr(client, "get_client", lambda *args, **kwargs: pytest.fail("Disabled factory must not access accounts"))
-    selected = client.get_owner_reply_client("shoresy")
+    selected = client.get_owner_reply_client("notify_team")
     assert_receipt(selected.send(ORIGIN, TEXT, REQUEST_ID), "disabled")
     assert_receipt(selected.receipt(REQUEST_ID), "disabled")
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize("session", ["default", "ShoreSy", "", None])
-def test_factory_requires_exact_shoresy_even_when_disabled(monkeypatch, session):
-    monkeypatch.delenv("WAHA_SHORESY_OWNER_REPLY_ENABLED", raising=False)
+@pytest.mark.parametrize("session", ["default", "Notify_Team", "", None])
+def test_factory_requires_exact_sender_session_even_when_disabled(monkeypatch, session):
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
+    monkeypatch.delenv("WAHA_OWNER_REPLY_ENABLED", raising=False)
     with pytest.raises(ValueError):
         client.get_owner_reply_client(session)
 
 
 @pytest.fixture
 def enabled_factory(monkeypatch, tmp_path, ledger):
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
     config = {
         "owner_chat_id": OWNER, "expected_me_id": BOT,
         "ledger_path": str(ledger),
     }
     config_path = tmp_path / "owner.json"
     config_path.write_text(json.dumps(config))
-    monkeypatch.setenv("WAHA_SHORESY_OWNER_REPLY_ENABLED", "true")
-    monkeypatch.setenv("WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE", str(config_path))
+    monkeypatch.setenv("WAHA_OWNER_REPLY_ENABLED", "true")
+    monkeypatch.setenv("WAHA_OWNER_REPLY_CONFIG_FILE", str(config_path))
     routed = client.RoutedWahaClient(
-        base_url="http://shoresy.invalid", api_key="fixture-shoresy-key",
-        logical_session="shoresy", backend_session="default",
+        base_url="http://sender.invalid", api_key="fixture-notify_team-key",
+        logical_session="notify_team", backend_session="default",
         expected_me_id=BOT, read_only=True, timeout_s=30,
     )
-    personal = client.WahaClient(
-        base_url="http://personal.invalid", api_key="fixture-personal-key",
+    primary = client.WahaClient(
+        base_url="http://primary.invalid", api_key="fixture-primary-key",
         timeout_s=30,
     )
     state = {
         "config": config, "path": config_path, "ledger": ledger,
-        "routed": routed, "personal": personal, "selected": [],
+        "routed": routed, "primary": primary, "selected": [],
     }
 
     def select(session="default"):
         state["selected"].append(session)
-        return state["routed"] if session == "shoresy" else state["personal"]
+        return state["routed"] if session == "notify_team" else state["primary"]
 
     monkeypatch.setattr(client, "get_client", select)
     monkeypatch.setattr(client.WahaClient, "_open", lambda *args: pytest.fail("Factory must not use network"))
     monkeypatch.setattr(client._OwnerReplyReadClient, "_open", lambda *args: pytest.fail("Receipt must not use network"))
-    monkeypatch.setattr(client._OwnerReplyPersonalClient, "_open", lambda *args: pytest.fail("Receipt must not use network"))
+    monkeypatch.setattr(client._OwnerReplyPrimaryClient, "_open", lambda *args: pytest.fail("Receipt must not use network"))
     return state
 
 
 def test_enabled_factory_keeps_generic_route_read_only_and_receipt_local(enabled_factory):
-    selected = client.get_owner_reply_client("shoresy")
+    selected = client.get_owner_reply_client("notify_team")
     assert_receipt(selected.receipt(REQUEST_ID), "not_found")
-    assert enabled_factory["selected"] == ["shoresy", "default"]
+    assert enabled_factory["selected"] == ["notify_team", "default"]
     routed = enabled_factory["routed"]
     assert routed.read_only is True
     assert selected.transport.routed is not routed
     assert selected.transport.routed.read_only is True
     with pytest.raises(ValueError, match="read-only"):
-        routed.post("/api/sendText", {"session": "shoresy", "chatId": OWNER, "text": TEXT})
+        routed.post("/api/sendText", {"session": "notify_team", "chatId": OWNER, "text": TEXT})
 
 
 @pytest.mark.parametrize("changes", [
@@ -324,7 +327,7 @@ def test_enabled_factory_rejects_invalid_config_before_account_access(enabled_fa
     config = {**enabled_factory["config"], **changes}
     enabled_factory["path"].write_text(json.dumps(config))
     with pytest.raises(ValueError):
-        client.get_owner_reply_client("shoresy")
+        client.get_owner_reply_client("notify_team")
     assert enabled_factory["selected"] == []
     assert not enabled_factory["ledger"].exists()
 
@@ -335,7 +338,7 @@ def test_enabled_factory_requires_complete_exact_config(enabled_factory, missing
     del config[missing]
     enabled_factory["path"].write_text(json.dumps(config))
     with pytest.raises(ValueError):
-        client.get_owner_reply_client("shoresy")
+        client.get_owner_reply_client("notify_team")
     assert enabled_factory["selected"] == []
 
 
@@ -343,23 +346,23 @@ def test_enabled_factory_requires_complete_exact_config(enabled_factory, missing
 def test_enabled_factory_rejects_malformed_config(enabled_factory, content):
     enabled_factory["path"].write_text(content)
     with pytest.raises(ValueError):
-        client.get_owner_reply_client("shoresy")
+        client.get_owner_reply_client("notify_team")
     assert enabled_factory["selected"] == []
 
 
 @pytest.mark.parametrize("kind", ["missing", "relative"])
 def test_enabled_factory_rejects_unusable_config_path(enabled_factory, monkeypatch, kind):
     path = str(enabled_factory["path"].parent / "missing.json") if kind == "missing" else "relative.json"
-    monkeypatch.setenv("WAHA_SHORESY_OWNER_REPLY_CONFIG_FILE", path)
+    monkeypatch.setenv("WAHA_OWNER_REPLY_CONFIG_FILE", path)
     with pytest.raises(ValueError):
-        client.get_owner_reply_client("shoresy")
+        client.get_owner_reply_client("notify_team")
     assert enabled_factory["selected"] == []
 
 
 @pytest.mark.parametrize("kind", ["unrouted", "writable", "wrong_identity", "wrong_logical_session"])
 def test_enabled_factory_requires_existing_isolated_read_only_route(enabled_factory, kind):
     if kind == "unrouted":
-        enabled_factory["routed"] = enabled_factory["personal"]
+        enabled_factory["routed"] = enabled_factory["primary"]
     elif kind == "writable":
         enabled_factory["routed"].read_only = False
     elif kind == "wrong_identity":
@@ -367,8 +370,8 @@ def test_enabled_factory_requires_existing_isolated_read_only_route(enabled_fact
     else:
         enabled_factory["routed"].logical_session = "default"
     with pytest.raises(ValueError):
-        client.get_owner_reply_client("shoresy")
-    assert enabled_factory["selected"] == ["shoresy"]
+        client.get_owner_reply_client("notify_team")
+    assert enabled_factory["selected"] == ["notify_team"]
     assert not enabled_factory["ledger"].exists()
 
 
@@ -404,7 +407,7 @@ def test_public_tools_require_explicit_session_and_preserve_service_result(monke
             return sentinel
 
     def factory(session):
-        assert session == "shoresy"
+        assert session == "notify_team"
         return StubService()
 
     monkeypatch.setattr(owner_replies, "get_owner_reply_client", factory)
@@ -412,6 +415,6 @@ def test_public_tools_require_explicit_session_and_preserve_service_result(monke
         owner_replies.send_owner_reply(ORIGIN, TEXT, REQUEST_ID)
     with pytest.raises(TypeError):
         owner_replies.get_owner_reply_receipt(REQUEST_ID)
-    assert owner_replies.send_owner_reply(ORIGIN, TEXT, REQUEST_ID, session="shoresy") is sentinel
-    assert owner_replies.get_owner_reply_receipt(REQUEST_ID, session="shoresy") is sentinel
+    assert owner_replies.send_owner_reply(ORIGIN, TEXT, REQUEST_ID, session="notify_team") is sentinel
+    assert owner_replies.get_owner_reply_receipt(REQUEST_ID, session="notify_team") is sentinel
     assert calls == [(ORIGIN, TEXT, REQUEST_ID), (REQUEST_ID,)]

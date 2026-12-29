@@ -1,6 +1,6 @@
 # Vikunja tools for Nexus
 
-This Python pack exposes 141 `vikunja.*` tools for Vikunja API v2. It covers 133 of the 197 operations in the deployed specification, plus eight helpers. It is a practical API toolkit with explicit authentication and feature limits. It targets the fresh Vikunja 2.7 service. A URL ending in `/api/v1` is rejected so this pack cannot accidentally write to the legacy API instance.
+This Python pack exposes 141 `vikunja.*` tools for Vikunja API v2. It covers 133 of the 197 operations in the bundled API reference, plus eight helpers. It is a practical API toolkit with explicit authentication and feature limits. It targets the fresh Vikunja 2.7 service. A URL ending in `/api/v1` is rejected so this pack cannot accidentally write to the legacy API instance.
 
 ## Configuration
 
@@ -28,7 +28,7 @@ Bot and token management, and the current-user endpoint, are human-session boots
 
 ## Tools and contracts
 
-The complete tool list, signatures, metadata and API methods are in [specs/tool-contracts.json](specs/tool-contracts.json). The live API operation audit is in [specs/source-coverage.json](specs/source-coverage.json). Tool examples are API shapes, not authorization to act on those example IDs.
+The complete tool list, signatures, metadata and API methods are in [specs/tool-contracts.json](specs/tool-contracts.json). The operation inventory is in [specs/source-coverage.json](specs/source-coverage.json). Tool examples are API shapes, not authorization to act on those example IDs.
 
 | Area | Tools |
 | --- | --- |
@@ -114,60 +114,11 @@ There is no native idempotency-key parameter in the checked API. The caller shou
 - Attachment paths belong to the Nexus runtime host. A remote Nexus worker cannot read a desktop-local file unless that file is available in its configured attachment directory. Copy the requested input file there before upload. Download metadata names the saved runtime-local file.
 - Webhook request fields remain intact, including explicitly supplied signing and basic-auth credentials. Responses omit these fields recursively. Provisioning a webhook is an explicit write and does not prove that delivery works. Project webhook tools use project permissions. User webhook settings may require a human session credential rather than a normal scoped task API token.
 - Team member operations use usernames. The member-admin endpoint toggles the current value; it does not set a requested boolean and should not be retried blindly. Team membership appears in `get_team`; the checked API has no separate team-member list endpoint.
-- The pack does not implement every API operation or the server CLI. Remaining operations are listed below.
+- The pack does not implement every API operation or the server CLI.
 - This pack only implements integrations. It does not start a watcher, enable proactive writes, synchronize calendars or mutate tasks at import time.
 
-## Sources and generation
+## Check compatibility
 
-The official [API v2 documentation](https://vikunja.io/docs/api-v2/) explains verbs, PATCH and envelopes. The runtime-generated [official demo OpenAPI spec](https://try.vikunja.io/api/v2/openapi.json) was fetched on 4 October 2026 and is retained in `specs/upstream-v2.json`. The scoped version contains the requested task-planning, project, collaboration and provisioning endpoints. [Official token-route code](https://github.com/go-vikunja/vikunja/blob/main/pkg/models/api_routes.go) explains the shared v1/v2 permission names and expansion checks.
+The [Vikunja API guide](https://vikunja.io/docs/api-v2/) explains methods and response envelopes. Compare your API document with the packaged contracts before enabling new operations. Server version, enabled modules, account rights and authentication method affect availability. Some operations require a user session. A denial does not authorise a change of identity.
 
-The nexus-tool-builder bulk generator ran dry-run first. It reported 69 canonical operations, no collisions, no unsupported operations and no guardrail failures. The accepted write phase generated scaffolds. Those scaffolds were consolidated into semantic resource modules. PATCH is not supported by the generator, so the six PATCH operations were tracked separately and implemented explicitly, with eight service/planner helpers. The initial implementation had 83 canonical tools. A second scoped preflight accepted 27 ordinary JSON operations, with zero collisions, unsupported operations or guardrail failures. Two additional PATCH operations and two attachment operations use explicit implementations. The shared client handles bounded multipart and streamed file data. A third preflight accepted 24 ordinary JSON operations with no collisions or guardrail failures. Three PATCH operations were implemented explicitly. The current pack has 141 canonical tools, zero aliases and zero deprecated placeholders.
-
-## Verification
-
-```bash
-python3 -m py_compile tool_packs/nexus_tools_vikunja/nexus_tools_vikunja/*.py
-.venv/bin/python -m pytest -q tool_packs/nexus_tools_vikunja/tests --import-mode=importlib
-python3 /path/to/nexus-tool-builder/scripts/validate_nexus_toolset.py \
-  --service-dir tool_packs/nexus_tools_vikunja/nexus_tools_vikunja --namespace vikunja
-NEXUS_TOOL_PACKAGES=nexus_tools_vikunja .venv/bin/python nexus/selftest.py
-```
-
-Verified locally on 4 October 2026: 84 Vikunja tests pass; compile passes; validator has 141 canonical tools and zero issues/duplicates; Nexus catalog discovers 141 tools with no warnings; all 141 load successfully and attachment search finds the tools; the scoped Nexus self-test passes. Tests cover request encoding, sparse PATCH, pagination/truncation, secret-file permissions and rotation, secret-safe token creation/revocation, marker cancellation boundaries, recoverable subtask failures and literal namespace metadata. Expansion tests also verify real local HTTP multipart upload and streamed download, redirect rejection, byte limits, no overwrites, input/output path boundaries, partial-file cleanup, PATCH methods and nested webhook credential redaction. The additional ordinary tests cover all 27 HTTP routes, authentication headers, sparse updates, server pagination, valid examples and nested credential redaction in both results and error messages. These tests use local fixtures, not live user records.
-
-The default repository self-test failed because its existing environment named unavailable tool packages, including WAHA, Vaultwarden, Playtomic and other installed-service packs. This is separate from the isolated Vikunja catalog and self-test.
-
-Before the ordinary-operation expansion, the tools lane reported 15 passing checks against the fresh deployed API v2 service on 4 October 2026. These checks verified authenticated access, subtasks, blocking relations, reminders, recurrence date advancement and automatic reopening, completion, paginated marker lookup, comments, buckets and marker-checked cancellation. Cleanup of test project 4 and test label 1 was verified. The checks used agent-owned test records and preserved existing user tasks.
-
-Live writes through the 58 newly added operations remain untested. No attachment, reaction, filter, webhook, general-team, notification, settings, session or subscription record was written to the live service during this expansion. No task activity read-state mutation was performed. Notification and webhook delivery remain untested. The source package now declares literal `NEXUS_NAMESPACES` metadata to address the warning from the newer deployed Nexus core. The tools lane owns the wheel rebuild, service reload and live verification of that warning fix.
-
-## Source coverage and remaining operations
-
-The fresh service's API v2 schema identifies version `v2.7.0` and 197 endpoint-method operations. The pack maps 133 direct operations and adds eight helpers, for 141 tools. All 133 operations in the approved scope are implemented. The two extensions add 58 operations to the initial toolkit. [specs/source-coverage.json](specs/source-coverage.json) lists every remaining operation.
-
-The official demo reports 207 operations. Optional public link-share, Unsplash and Todoist/Trello routes appear there but not in the live schema. The live schema includes five two-factor authentication routes absent from the demo. The toolkit uses the live stable schema and does not invent optional routes.
-
-The remaining 64 live operations are outside this scope.
-
-| Remaining group | Operations | Boundary |
-| --- | ---: | --- |
-| User and account | 20 | Email/password changes, account deletion, CalDAV credentials, two-factor enrollment, avatar files and account export. |
-| Administration | 14 | Instance-wide administration and invitation controls. |
-| Authentication | 13 | Login, OAuth and credential lifecycle. |
-| Migrations | 12 | File imports, migration integrations and their status routes. |
-| Project backgrounds | 3 | Background upload, download and removal. |
-| Atom feed | 1 | XML feed with its separate HTTP Basic authentication. |
-| Native MCP information | 1 | Native server connection information, requiring a human session. |
-
-The official server CLI handles diagnosis, dump/restore, database migrations and repair, mail, user administration and server startup. This API pack does not run server commands or arbitrary shell commands. See the official [CLI documentation](https://vikunja.io/docs/cli/) and [configuration documentation](https://vikunja.io/docs/config-options/). The separate [veans agent CLI](https://vikunja.io/docs/veans/) is not installed by this pack. [CalDAV](https://vikunja.io/help/caldav/) discovery and VTODO operations under `/dav` are outside the OpenAPI count and are not implemented.
-
-## Current runtime availability
-
-The installed API token covers the first extension's available task, attachment, reaction, filter and team route permissions, plus project duplication and task activity mark-read. Public `get_server_health` works without authentication. No permissions or credentials changed during these extensions.
-
-- Notification tools are implemented, but the installed token has no notification permission group. A read-only live list returned 401.
-- General settings, avatar provider settings, sessions, time zones and subscriptions require a human session. The server excludes them from API-token scopes. Audited API-token reads returned 401.
-- Time tracking requires the server's Pro feature. This instance reports no enabled Pro features. Its route-permission catalog excludes time entries. The current token returns 401 first; valid session authentication would still encounter the disabled feature.
-- User webhook settings and bot/token provisioning can also require a human session.
-
-The tools preserve authentication and feature errors. They do not acquire a session, change scopes, enable a paid feature or fall back to another credential. General settings and session responses redact credential fields recursively. Do not replace settings from a redacted readback. Use sparse PATCH for the fields that should change.
+Run `python -m pytest -q tool_packs/nexus_tools_vikunja/tests --import-mode=importlib` from the repository root for offline tests.

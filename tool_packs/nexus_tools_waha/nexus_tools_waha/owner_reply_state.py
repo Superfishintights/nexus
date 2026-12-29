@@ -30,15 +30,15 @@ def validate_request_id(value):
 class OwnerReplyService:
     """A claimed or uncertain request is never sent again automatically."""
 
-    def __init__(self, transport=None, ledger_path=None, owner_chat_id=None, expected_me_id=None):
+    def __init__(self, transport=None, ledger_path=None, owner_chat_id=None, expected_me_id=None, *, session: str):
+        self.session = session
         self.transport = transport
         self.ledger_path = Path(ledger_path) if ledger_path else None
         self.owner_chat_id = owner_chat_id
         self.expected_me_id = expected_me_id
 
-    @staticmethod
-    def _result(request_id, *, status, origin=None, outgoing=None, duplicate=False, reason=None):
-        return {'request_id': request_id, 'status': status, 'session': 'shoresy',
+    def _result(self, request_id, *, status, origin=None, outgoing=None, duplicate=False, reason=None):
+        return {'request_id': request_id, 'status': status, 'session': self.session,
                 'origin_message_id': origin, 'message_id': outgoing,
                 'retry_allowed': False, 'duplicate': duplicate, 'reason': reason}
 
@@ -66,7 +66,7 @@ class OwnerReplyService:
             connection.execute('''CREATE TABLE IF NOT EXISTS replies (
                 request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, origin TEXT NOT NULL,
                 status TEXT NOT NULL, outgoing TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)''')
-            scope = hashlib.sha256(json.dumps(['shoresy', self.owner_chat_id, self.expected_me_id]).encode()).hexdigest()
+            scope = hashlib.sha256(json.dumps([self.session, self.owner_chat_id, self.expected_me_id]).encode()).hexdigest()
             connection.execute('INSERT OR IGNORE INTO scope VALUES (1, ?)', (scope,))
             if connection.execute('SELECT value FROM scope WHERE id=1').fetchone()[0] != scope:
                 raise ValueError('Owner-reply ledger belongs to different account identities')

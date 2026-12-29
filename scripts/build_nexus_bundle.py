@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import fnmatch
 import gzip
 import hashlib
 import json
@@ -180,17 +179,28 @@ def _git_commit(root: Path) -> str:
 
 
 def collect_files(root: Path) -> list[dict[str, str]]:
+    # Local scripts, exports and scratch files must stay out of a published
+    # bundle even when their extensions match the core package.
+    tracked = None
+    if (root / ".git").exists():
+        listing = subprocess.check_output(
+            ["git", "-C", str(root), "ls-files", "--cached", "-z", "--", "nexus/"]
+        )
+        tracked = set(listing.decode("utf-8").split("\0"))
     items: list[dict[str, str]] = []
-    for file_path in sorted(root.rglob("*")):
-        if not file_path.is_file():
+    core = root / "nexus"
+    if core.is_symlink() or not core.is_dir():
+        raise ValueError("Expected a regular Nexus source directory")
+    for file_path in sorted(core.rglob("*")):
+        if file_path.is_symlink() or not file_path.is_file():
             continue
-        rel_path = file_path.relative_to(root).as_posix()
-        normalized = rel_path.replace("\\", "/")
-        if not fnmatch.fnmatch(normalized, "nexus/**"):
+        relative = file_path.relative_to(root)
+        rel_path = relative.as_posix()
+        if tracked is not None and rel_path not in tracked:
             continue
-        if any(part in EXCLUDED_PARTS for part in file_path.relative_to(root).parts):
+        if any(part in EXCLUDED_PARTS or part.startswith(".") for part in relative.parts):
             continue
-        if file_path.suffix not in INCLUDE_SUFFIXES and normalized != "nexus/README.md":
+        if file_path.suffix not in INCLUDE_SUFFIXES and rel_path != "nexus/README.md":
             continue
         content = file_path.read_bytes()
         items.append(

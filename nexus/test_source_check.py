@@ -76,7 +76,9 @@ def accept(config):
     return report["candidate"]
 
 
-def test_empty_core_has_no_changes_and_cannot_discard_a_baseline(installation, monkeypatch):
+def test_empty_core_has_no_changes_and_cannot_discard_a_baseline(
+    installation, monkeypatch
+):
     config, spec, _ = installation
     manifest(spec.parent)
     with monkeypatch.context() as no_packs:
@@ -437,7 +439,9 @@ def test_effective_batch_setting_invalidates_review_and_cooldown(
     if location == "file":
         env.write_text(setting + "=sample.get\n")
     else:
-        monkeypatch.setenv(setting if location == "uppercase" else setting.lower(), "sample.get")
+        monkeypatch.setenv(
+            setting if location == "uppercase" else setting.lower(), "sample.get"
+        )
     assert check.run(config, "status")["result"] == "configuration_changed"
     with pytest.raises(SourceError, match="configuration_changed"):
         check.run(config, "accept", expect=proposed)
@@ -503,3 +507,48 @@ def test_cooldown_uses_receipt_time_and_never_restarts_from_zero(monkeypatch, el
     monkeypatch.setattr(monitor.subprocess, "run", checked)
     instance._check()
     assert instance._next == 345.0 + check.INTERVAL - elapsed
+
+
+@pytest.mark.parametrize(
+    "first,second,reason",
+    [
+        (["2606:4700:4700::1111"], ["1.1.1.1"], None),
+        (["2606:4700:4700::1111"], ["10.1.2.3", "1.1.1.1"], "non_public_address"),
+        (["2606:4700:4700::1111"], [], "no_public_ipv4"),
+        (["::1"], None, "non_public_address"),
+        (["::ffff:1.1.1.1"], None, "non_public_address"),
+        (["1.1.1.1", "127.0.0.1"], None, "non_public_address"),
+        (["1.1.1.1"], None, None),
+    ],
+)
+def test_missing_a_record_uses_one_checked_lookup(monkeypatch, first, second, reason):
+    calls = []
+
+    def resolve(host, port, family, socktype):
+        calls.append(family)
+        assert (host, port, socktype) == ("fixture.invalid", 443, socket.SOCK_STREAM)
+        values = first if len(calls) == 1 else second
+        return [(family, socktype, 0, "", (ip, port)) for ip in values]
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    if reason:
+        with pytest.raises(SourceError, match=reason):
+            reader._public_address("fixture.invalid")
+    else:
+        assert reader._public_address("fixture.invalid") == "1.1.1.1"
+    assert calls == [socket.AF_UNSPEC] + (
+        [socket.AF_INET] if second is not None else []
+    )
+
+
+def test_new_check_revision_keeps_reviewed_reference_and_refreshes(
+    installation, monkeypatch
+):
+    config, _, _ = installation
+    baseline = accept(config)
+    monkeypatch.setattr(check, "CHECK_REVISION", check.CHECK_REVISION + 1)
+    assert check.run(config, "status")["result"] == "configuration_changed"
+    refreshed = check.run(config, "check", if_due=True)
+    assert refreshed["result"] == "current"
+    assert refreshed["accepted"] == refreshed["candidate"] == baseline
+    assert check.run(config, "check", if_due=True)["result"] == "recent"

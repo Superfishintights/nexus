@@ -104,8 +104,8 @@ def get_contact(contact_id: str, session: str = "default") -> Any:
     namespace="waha",
     aliases=[],
     tool_class="write",
-    description="Change the selected WhatsApp account's own profile display name. Omitted session uses the default personal account; use session=shoresy explicitly for Shoresy. Verify the account before changing it and read back its profile afterwards.",
-    examples=['load_tool("waha.set_profile_name")("Shoresy", session="shoresy")'],
+    description="Change the selected WhatsApp account's own profile display name. Omit session for the default account or explicitly select another configured session. Verify the account before changing it and read back its profile afterwards.",
+    examples=['load_tool("waha.set_profile_name")("Example Support", session="support")'],
 )
 def set_profile_name(name: str, session: str = "default") -> Any:
     if not isinstance(name, str) or not name.strip() or len(name) > 25:
@@ -117,8 +117,8 @@ def set_profile_name(name: str, session: str = "default") -> Any:
     namespace="waha",
     aliases=[],
     tool_class="write",
-    description="Create or update the saved name of an exact phone contact in the selected WhatsApp account's address book. Omitted session uses the default personal account. Verify the contact ID and requested names before calling; read back the saved contact afterwards.",
-    examples=['load_tool("waha.upsert_contact")("447700900123@c.us", "Shoresy")'],
+    description="Create or update the saved name of an exact phone contact in the selected WhatsApp account's address book. Omitted session uses the default account. Verify the contact ID and requested names before calling; read back the saved contact afterwards.",
+    examples=['load_tool("waha.upsert_contact")("447700900123@c.us", "Example Support")'],
 )
 def upsert_contact(contact_id: str, first_name: str, last_name: str = "", session: str = "default") -> Any:
     _validate_chat_id(contact_id)

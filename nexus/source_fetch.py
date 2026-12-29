@@ -114,23 +114,26 @@ def public_url(url: str) -> tuple[str, str]:
 
 
 def _public_address(host: str) -> str:
-    # Select a public IPv4 address once. Fail closed on mixed or mapped answers.
-    answers = socket.getaddrinfo(host, 443, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    usable = []
-    for _, _, _, _, sockaddr in answers:
-        address = ipaddress.ip_address(sockaddr[0])
-        if (
-            not address.is_global
-            or address.is_multicast
-            or address.is_reserved
-            or getattr(address, "ipv4_mapped", None) is not None
-        ):
-            raise SourceError("non_public_address")
-        if address.version == 4:
-            usable.append(str(address))
-    if not usable:
-        raise SourceError("no_public_ipv4")
-    return usable[0]
+    # Some resolvers return only AAAA records for a dual-stack host when the
+    # simultaneous A lookup is delayed. One explicit A lookup can recover it.
+    # Reject every mixed or non-public response before any fallback or connect.
+    for family in (socket.AF_UNSPEC, socket.AF_INET):
+        answers = socket.getaddrinfo(host, 443, family, socket.SOCK_STREAM)
+        usable = []
+        for _, _, _, _, sockaddr in answers:
+            address = ipaddress.ip_address(sockaddr[0])
+            if (
+                not address.is_global
+                or address.is_multicast
+                or address.is_reserved
+                or getattr(address, "ipv4_mapped", None) is not None
+            ):
+                raise SourceError("non_public_address")
+            if address.version == 4:
+                usable.append(str(address))
+        if usable:
+            return usable[0]
+    raise SourceError("no_public_ipv4")
 
 
 class _DocumentConnection(http.client.HTTPSConnection):

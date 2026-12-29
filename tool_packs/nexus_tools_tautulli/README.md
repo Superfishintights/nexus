@@ -16,3 +16,5 @@ an older server. Their existing Nexus names remain discoverable.
 return a dictionary with `encoding`, `data`, `size_bytes` and `content_type`.
 The data field contains base64. JSON responses such as image hash results
 retain their usual shape. Large files remain subject to the gateway result limit.
+
+See the [upstream API implementation](https://github.com/Tautulli/Tautulli/blob/master/plexpy/api2.py) and [packaged operations](nexus_tools_tautulli/openapi.json) for supported command shapes.

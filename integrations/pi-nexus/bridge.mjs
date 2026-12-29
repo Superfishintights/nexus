@@ -56,7 +56,7 @@ export function configuration(env = process.env) {
       env.NEXUS_HTTP_BEARER_TOKEN?.trim() || env.NEXUS_HTTP_TOKEN?.trim());
   if (!token || /\s/.test(token)) throw new Error("Configure the Nexus pi-http-token file for this identity.");
   const ca = !url.startsWith("https:") ? undefined : env.PI_NEXUS_MCP_CA_FILE?.trim()
-    ? read(env.PI_NEXUS_MCP_CA_FILE.trim()) : trusted ? read(join(dir, "ct108-ca.pem"), true) : undefined;
+    ? read(env.PI_NEXUS_MCP_CA_FILE.trim()) : trusted ? read(join(dir, "ca.pem"), true) : undefined;
   return { url, token, ca };
 }
 

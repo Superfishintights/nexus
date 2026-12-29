@@ -22,7 +22,7 @@ Provision credentials separately from the extension. Use a private directory und
 | --- | --- |
 | `pi-http-url` | Full HTTPS gateway URL ending in `/mcp`. Plain HTTP is accepted only on loopback. |
 | `pi-http-token` | The token assigned to this Pi client. Keep mode 0600. |
-| `ct108-ca.pem` | Optional private signing certificate. Standard public certificates use the system defaults. |
+| `ca.pem` | Optional private CA certificate. If your certificate uses an older filename, set `PI_NEXUS_MCP_CA_FILE` to its full path before upgrading. Standard public certificates use the system defaults. |
 | `pi-legacy-list` | Optional. Use `individual` for clients whose older listing returned all names. The default is a namespace summary. |
 
 Use `PI_NEXUS_MCP_URL` with `PI_NEXUS_MCP_TOKEN_FILE` to select a different connection. `PI_NEXUS_MCP_CA_FILE` selects a certificate. A Pi-specific token file takes priority over `PI_NEXUS_MCP_TOKEN`. Legacy `NEXUS_HTTP_BEARER_TOKEN` and `NEXUS_HTTP_TOKEN` apply only to an unprovisioned default agent directory with an explicit URL. A missing or invalid provisioned token never falls back to a shared token.

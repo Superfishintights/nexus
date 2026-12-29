@@ -69,28 +69,16 @@ Store the exact marker `[personal-agent:<UUID>]` verbatim in `content`, while pr
 
 ## Documented limits
 
-- Live verification found that TickTick truncates project names above 64 characters. Keep test project names within that limit and retain the returned project ID for cleanup. Store planner ownership markers in task content rather than a project name.
+- TickTick can truncate project names above 64 characters. Keep test project names within that limit and retain the returned project ID for cleanup. Store planner ownership markers in task content rather than a project name.
 - Checklist `items` are embedded checklist entries with status `0` or `1`. They are distinct from native tasks linked by `parentId`. The Task schema documents setting `parentId` to an empty string to remove hierarchy. `set_task_parent` uses the batch Task schema and verifies both tasks belong to the same project before sending the update.
 - Recurrence uses `repeatFlag` and optional `repeatFrom`. The reference defines `0` for the original schedule, `1` for completion-relative calculation, and `2` for calendar recurrence that advances beyond expired occurrences. Reminder triggers are strings. Phone delivery and recurrence release must be tested independently after authorization.
-- In the live fixture, updating `reminders` to an empty array did not clear the reminder in the completed-task readback. Clearing reminders through that payload remains unverified. Updating `repeatFlag` to an empty string did clear recurrence in the same fixture. Generic update tools preserve the provider's response semantics.
+- An empty `reminders` array can leave a reminder in place. Read the task again to confirm the outcome. Clearing reminders through that payload remains unverified. Updating `repeatFlag` to an empty string did clear recurrence in the same fixture. Generic update tools preserve the provider's response semantics.
 - Dependencies such as blocks, blocked by, predecessor, successor and arbitrary typed relations are absent from the documented API. A parent relationship is not a dependency. No dependency endpoint is invented.
 - Projects support offset/limit pagination. `list_all_projects` returns `projects`, `complete` and `next_offset`, with an extra one-record read at an exact boundary. Completed and filtered task queries cap at 200 with no documented continuation. Undone date ranges may span at most 14 days. Focus ranges above 30 days are adjusted by the server. The pack retains these limits in tool contracts rather than adding unsupported pagination parameters.
 - There is no documented incremental change cursor, webhook or account-wide task deletion feed. Reconciliation must combine bounded project snapshots and saved task IDs. Missing items in a truncated scan cannot establish deletion.
 - The reference offers tag list/create, column list/create/update, countdown read, habit section read and habit read/create/update/check-in operations. It does not document tag update/delete, column delete, countdown mutation, habit delete or section mutation. Those operations are not exposed.
 - Assignment is a real write that can affect another project member. Comments, assignment, completion, cancellation and OAuth revocation must remain subject to the caller's authorization policy. The pack itself does not activate proactive writes.
 
-## Generation and verification
+## Offline checks
 
-The provider publishes Markdown, not a downloadable OpenAPI specification. `scripts/build_spec.py` derives a 46-operation OpenAPI endpoint inventory from that official source. `spec/openapi.json` records the source and request contract text. It is explicitly a derived inventory rather than a provider-issued machine specification.
-
-The required guarded generator preflight reported 46 canonical operations, zero collisions, zero skipped operations and zero guardrail failures. The write phase generated the same inventory. `scripts/customize_generated.py` applies semantic names, encoded path IDs and request docstrings, including correction of the generator's repeated path-parameter substitution behavior. The shared generic generated client is replaced by the TickTick client. The staged generated package is temporary and is not installed.
-
-```bash
-PYTHONPATH=tool_packs/nexus_tools_ticktick .venv/bin/python -m pytest -q tool_packs/nexus_tools_ticktick/tests
-python -m compileall -q tool_packs/nexus_tools_ticktick/nexus_tools_ticktick
-python /path/to/nexus-tool-builder/scripts/validate_nexus_toolset.py --service-dir tool_packs/nexus_tools_ticktick/nexus_tools_ticktick --namespace ticktick
-```
-
-Verified locally: all 46 endpoint paths dispatch to the expected method with encoded IDs, 21 pack tests pass, compilation succeeds, and the strict tool validator finds 53 canonical names with no aliases, placeholders, duplicates or metadata issues. The configured Nexus catalog discovers all 53 tools with no warnings, every tool lazy-loads, and the Nexus selftest passes. Write and destructive operations carry explicit safety classes, including completion, assignment, batch changes, cancellation and revocation.
-
-Live authorization, writes, cleanup, reminder delivery, recurrence release and hierarchy behavior remain untested until credentials are configured. No real user task was mutated during implementation. Live verification must use tagged agent-owned records and clean them up afterward.
+Run `python -m pytest -q tool_packs/nexus_tools_ticktick/tests --import-mode=importlib` from the repository root.

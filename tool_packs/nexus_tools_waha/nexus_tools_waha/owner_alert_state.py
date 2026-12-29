@@ -15,7 +15,7 @@ import time
 from .owner_reply_state import message_id, validate_request_id
 
 REQUIRED_FIELDS = frozenset({"schema_version", "alert_id", "request_id", "work_id", "source_refs",
-    "owner_chat_id", "owner_sender_id", "owner_account_id", "shoresy_account_id", "session", "body",
+    "owner_chat_id", "owner_sender_id", "owner_account_id", "sender_account_id", "session", "body",
     "policy_version", "not_before", "expires_at", "payload_hash", "eligible"})
 OPTIONAL_FIELDS = frozenset({"question_id", "question_revision"})
 
@@ -39,24 +39,28 @@ def _timestamp(value):
 
 class OwnerAlertService:
     """The caller supplies IDs only. A claimed attempt never sends again."""
-    def __init__(self, transport=None, intent_source=None, *, ledger_path=None,
+    def __init__(self, transport=None, intent_source=None, *, session: str, ledger_path=None,
                  owner_chat_id=None, owner_sender_id=None, owner_account_id=None,
-                 shoresy_account_id=None, policy_version=None, enabled=False, clock=time.time):
+                 sender_account_id=None, policy_version=None, enabled=False, clock=time.time,
+                 sender_field="sender_account_id"):
+        if sender_field not in {"sender_account_id", session + "_account_id"} or sender_field == "owner_account_id":
+            raise ValueError("Invalid alert sender field")
+        self.sender_field = sender_field
+        self.session = session
         self.transport = transport
         self.intent_source = intent_source
         self.ledger_path = Path(ledger_path) if ledger_path else None
         self.owner_chat_id = owner_chat_id
         self.owner_sender_id = owner_sender_id
         self.owner_account_id = owner_account_id
-        self.shoresy_account_id = shoresy_account_id
+        self.sender_account_id = sender_account_id
         self.policy_version = policy_version
         self.enabled = enabled
         self.clock = clock
 
-    @staticmethod
-    def _result(request_id, *, alert_id=None, status, outgoing=None, duplicate=False, reason=None):
+    def _result(self, request_id, *, alert_id=None, status, outgoing=None, duplicate=False, reason=None):
         return {"request_id": request_id, "alert_id": alert_id, "status": status,
-            "session": "shoresy", "message_id": outgoing, "retry_allowed": False,
+            "session": self.session, "message_id": outgoing, "retry_allowed": False,
             "duplicate": duplicate, "reason": reason}
 
     def _connect(self):
@@ -82,8 +86,8 @@ class OwnerAlertService:
             connection.execute("""CREATE TABLE IF NOT EXISTS owner_alerts (
                 request_id TEXT PRIMARY KEY, alert_id TEXT UNIQUE NOT NULL, fingerprint TEXT NOT NULL,
                 status TEXT NOT NULL, outgoing TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
-            scope = hashlib.sha256(json.dumps(["shoresy", self.owner_chat_id, self.owner_sender_id,
-                self.owner_account_id, self.shoresy_account_id]).encode()).hexdigest()
+            scope = hashlib.sha256(json.dumps([self.session, self.owner_chat_id, self.owner_sender_id,
+                self.owner_account_id, self.sender_account_id]).encode()).hexdigest()
             connection.execute("INSERT OR IGNORE INTO alert_scope VALUES (1, ?)", (scope,))
             if connection.execute("SELECT value FROM alert_scope WHERE id=1").fetchone()[0] != scope:
                 raise ValueError("Owner-alert ledger belongs to different account identities")
@@ -110,13 +114,14 @@ class OwnerAlertService:
             connection.close()
 
     def _validate_intent(self, intent, alert_id, request_id, *, check_time):
-        if not isinstance(intent, dict) or not REQUIRED_FIELDS <= set(intent) or set(intent) - REQUIRED_FIELDS - OPTIONAL_FIELDS:
+        required = (REQUIRED_FIELDS - {"sender_account_id"}) | {self.sender_field}
+        if not isinstance(intent, dict) or not required <= set(intent) or set(intent) - required - OPTIONAL_FIELDS:
             raise ValueError("Trusted alert intent is missing fields or has unknown fields")
         if type(intent["schema_version"]) is not int or intent["schema_version"] != 1:
             raise ValueError("Unknown alert intent schema")
-        bindings = {"alert_id": alert_id, "request_id": request_id, "session": "shoresy",
+        bindings = {"alert_id": alert_id, "request_id": request_id, "session": self.session,
             "owner_chat_id": self.owner_chat_id, "owner_sender_id": self.owner_sender_id,
-            "owner_account_id": self.owner_account_id, "shoresy_account_id": self.shoresy_account_id,
+            "owner_account_id": self.owner_account_id, self.sender_field: self.sender_account_id,
             "policy_version": self.policy_version}
         if any(intent[k] != v for k, v in bindings.items()):
             raise ValueError("Alert intent does not match its frozen request, account or policy bindings")

@@ -188,7 +188,7 @@ def markdown(report: dict[str, Any]) -> str:
         "| --- | ---: | ---: | ---: | ---: |",
     ]
     for name, stdio in report["warm"]["stdio"].items():
-        http = report["warm"]["http_ct108"][name]
+        http = report["warm"]["http"][name]
         lines.append(
             f"| `{name}` | {stdio['p50_ms']:.3f} | {stdio['p95_ms']:.3f} | "
             f"{http['p50_ms']:.3f} | {http['p95_ms']:.3f} |"
@@ -200,8 +200,8 @@ def markdown(report: dict[str, Any]) -> str:
             "| Cold path | Stdio p50 ms | Stdio p95 ms | HTTP p50 ms | HTTP p95 ms |",
             "| --- | ---: | ---: | ---: | ---: |",
             f"| connect + `list_tools` | {cold['stdio']['p50_ms']:.3f} | "
-            f"{cold['stdio']['p95_ms']:.3f} | {cold['http_ct108']['p50_ms']:.3f} | "
-            f"{cold['http_ct108']['p95_ms']:.3f} |",
+            f"{cold['stdio']['p95_ms']:.3f} | {cold['http']['p50_ms']:.3f} | "
+            f"{cold['http']['p95_ms']:.3f} |",
             "",
             f"Surface parity: `{report['parity']}`",
             "",
@@ -255,15 +255,15 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             "command": f"{args.stdio_python} -m nexus.server",
             "cwd": str(args.stdio_cwd),
         },
-        "remote_http": {"url": args.http_url, "host": "ct108"},
+        "remote_http": {"url": args.http_url, "host": "remote"},
         "warm_iterations": args.warm_iterations,
         "warmups": args.warmups,
         "cold_iterations": args.cold_iterations,
         "parity": parity,
-        "warm": {"stdio": stdio_warm, "http_ct108": http_warm},
+        "warm": {"stdio": stdio_warm, "http": http_warm},
         "cold_connect_list_tools": {
             "stdio": await cold_benchmark(stdio_client, args.cold_iterations),
-            "http_ct108": await cold_benchmark(http_client, args.cold_iterations),
+            "http": await cold_benchmark(http_client, args.cold_iterations),
         },
     }
 

@@ -1,13 +1,29 @@
-# Explicit owner messages
+# Messages to a fixed owner
 
-`waha.send_owner_message(text, request_id, *, session="shoresy")` sends requested text to the configured personal owner from the distinct Shoresy account. The caller cannot choose a recipient. Both tools require an explicit Shoresy session. Personal account defaults, general Shoresy read-only routing, incoming-owner replies and phone-assistant alert policy stay separate.
+Use this route for text that does not need to quote an incoming message.
+Follow the [owner tool setup](README.md#owner-only-tools) and copy the
+[environment example](owner-message.env.example) and
+[configuration example](owner-message.config.example.json) to private storage.
+Point `WAHA_OWNER_MESSAGE_CONFIG_FILE` at the absolute JSON path.
 
-Set `WAHA_SHORESY_OWNER_MESSAGE_ENABLED=true` to permit this route. Its independent `WAHA_SHORESY_OWNER_MESSAGE_CONFIG_FILE` must name an absolute private regular JSON file owned by the runtime. It contains exactly `owner_account_id`, `shoresy_account_id` and `ledger_path`. Use exact distinct phone-number account IDs, a persistent absolute ledger path and a private runtime-owned ledger directory. Recommended permissions are 0600 for the configuration and ledger, and 0700 for the directory. The example identities are synthetic.
+Set `owner_account_id` to the default account's phone ID, `sender_account_id`
+to the isolated sender's phone ID and `ledger_path` to a persistent absolute
+path. Only `WAHA_OWNER_MESSAGE_ENABLED=true` permits new messages.
 
-The existing isolated logical Shoresy route must remain read-only and match the configured bot identity. The transport reads both real account identities and checks that Shoresy is WORKING before the durable claim. It repeats these account checks immediately before its only POST. It submits text only to the fixed owner, disables link previews, and validates the returned outgoing message against the owner or a verified LID mapping. It creates no incoming-message origin or phone-notification intent.
+```python
+load_tool("waha.send_owner_message")(
+    "Your request is complete.", "message-1", session="notifications"
+)
+load_tool("waha.get_owner_message_receipt")("message-1", session="notifications")
+```
 
-Text must contain 1 to 4000 characters, have non-whitespace content and contain no NUL. The caller must use a stable unique request ID. The private SQLite ledger records a content fingerprint and a durable attempt before the POST. Concurrent or repeated identical requests return the existing receipt. Reusing an ID with changed text rejects, including while the gate is disabled. The ledger binds both account identities and stores no message body.
+The text must contain 1 to 4,000 characters, include non-whitespace content
+and contain no NUL. The caller cannot select a recipient. Link previews are
+off. A successful submission requires an outgoing ID for the owner or a
+verified LID mapping.
 
-A timeout, invalid response or interruption after the claim remains `uncertain` with `retry_allowed=false`. Never use another ID to work around uncertainty. `submitted` means WAHA returned an outgoing message ID. It does not prove recipient delivery. `waha.get_owner_message_receipt(request_id, *, session="shoresy")` reads local metadata without contacting WAHA, including when this gate is disabled or credentials are unavailable. Keep the private configuration and ledger present for these reads.
-
-To disable new sends, set only `WAHA_SHORESY_OWNER_MESSAGE_ENABLED=false` and recreate the Nexus service using its current deployment configuration. Retain its configuration and complete ledger through restarts and rollback. Never restore the ledger behind an attempt. No listener, schedule or background worker is added by these tools.
+The ledger stores a content digest and one attempt per request ID. Repeating
+the same request returns its receipt. Different text under the same ID fails,
+even with the gate off. Receipt lookup needs the private configuration and
+ledger but works without WAHA credentials or network access. Retain both
+files when disabling new messages.

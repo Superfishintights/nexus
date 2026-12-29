@@ -17,7 +17,7 @@ from nexus_tools_waha.owner_alert_state import OwnerAlertService, payload_hash
 OWNER = "447700900123@c.us"
 BOT = "447700900456@c.us"
 OUTGOING = "true_" + OWNER + "_ALERT1"
-NOW = 1794042000
+NOW = 946684800
 
 
 def stamp(value):
@@ -28,8 +28,8 @@ def intent(**changes):
     record = {"schema_version": 1, "alert_id": "alert-1", "request_id": "request-1",
         "work_id": "work-1", "source_refs": [{"event_id": "event-1", "revision": 1}],
         "owner_chat_id": OWNER, "owner_sender_id": OWNER, "owner_account_id": OWNER,
-        "shoresy_account_id": BOT, "session": "shoresy", "body": "Synthetic owner alert",
-        "policy_version": "assistant-policy-v1", "not_before": stamp(NOW - 30),
+        "sender_account_id": BOT, "session": "notify_team", "body": "Synthetic owner alert",
+        "policy_version": "example-policy-v1", "not_before": stamp(NOW - 30),
         "expires_at": stamp(NOW + 30), "eligible": True}
     record.update(changes)
     record["payload_hash"] = payload_hash(record)
@@ -75,9 +75,9 @@ class Transport:
 def service(tmp_path):
     tmp_path.chmod(0o700)
     transport, source = Transport(), Source()
-    instance = OwnerAlertService(transport, source, enabled=True,
+    instance = OwnerAlertService(transport, source, session="notify_team", enabled=True,
         ledger_path=tmp_path / "alerts.sqlite", owner_chat_id=OWNER, owner_sender_id=OWNER,
-        owner_account_id=OWNER, shoresy_account_id=BOT, policy_version="assistant-policy-v1", clock=lambda: NOW)
+        owner_account_id=OWNER, sender_account_id=BOT, policy_version="example-policy-v1", clock=lambda: NOW)
     return instance, transport, source
 
 
@@ -85,7 +85,7 @@ def test_submit_duplicate_expired_and_gate_off_receipt(service):
     svc, wire, source = service
     first = svc.send("alert-1", "request-1")
     assert first == {"alert_id": "alert-1", "request_id": "request-1", "status": "submitted",
-        "session": "shoresy", "message_id": OUTGOING, "retry_allowed": False, "duplicate": False, "reason": None}
+        "session": "notify_team", "message_id": OUTGOING, "retry_allowed": False, "duplicate": False, "reason": None}
     svc.clock = lambda: NOW + 600
     assert svc.send("alert-1", "request-1")["duplicate"] is True
     svc.enabled = False
@@ -98,12 +98,12 @@ def test_submit_duplicate_expired_and_gate_off_receipt(service):
 
 @pytest.mark.parametrize("changes", [
     {"owner_chat_id": BOT}, {"owner_sender_id": BOT}, {"owner_account_id": BOT},
-    {"shoresy_account_id": OWNER}, {"session": "default"}, {"request_id": "forged"},
+    {"sender_account_id": OWNER}, {"session": "default"}, {"session": "another"}, {"request_id": "forged"},
     {"alert_id": "forged"}, {"eligible": False}, {"eligible": 1},
     {"schema_version": True}, {"policy_version": "other"}, {"source_refs": []},
     {"source_refs": ["not-a-reference"]}, {"body": ""}, {"body": "x" * 4001},
     {"body": "NUL\x00"}, {"not_before": stamp(NOW + 1)}, {"expires_at": stamp(NOW)},
-    {"expires_at": stamp(NOW - 1)}, {"not_before": "2026-11-07T00:00:00"},
+    {"expires_at": stamp(NOW - 1)}, {"not_before": "2000-01-01T00:00:00"},
     {"question_id": "q1"}, {"question_id": "q1", "question_revision": 0},
     {"unexpected": "field"},
 ])
@@ -184,10 +184,11 @@ def test_account_mismatch_before_claim_is_not_sent(service):
     assert svc.receipt("request-1")["status"] == "not_found"
 
 
-def test_identity_scope_cannot_reuse_ledger(service):
+@pytest.mark.parametrize("field,value", [("owner_account_id", BOT), ("session", "another")])
+def test_identity_scope_cannot_reuse_ledger(service, field, value):
     svc, _, _ = service
     svc.send("alert-1", "request-1")
-    svc.owner_account_id = BOT
+    setattr(svc, field, value)
     with pytest.raises(ValueError, match="different account identities"):
         svc.receipt("request-1")
 
@@ -200,15 +201,15 @@ def test_receipt_is_metadata_only(service):
     assert "body" not in receipt
 
 
-def test_tools_accept_no_body_or_destination_and_require_explicit_shoresy(monkeypatch):
-    from nexus_tools_waha import owner_alert_client
-    monkeypatch.delenv("WAHA_SHORESY_OWNER_ALERT_CONFIG_FILE", raising=False)
-    monkeypatch.delenv("WAHA_SHORESY_OWNER_ALERT_ENABLED", raising=False)
-    assert owner_alerts.send_owner_alert("a", "r", session="shoresy")["status"] == "disabled"
+def test_tools_accept_no_body_or_destination_and_require_explicit_sender(monkeypatch):
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
+    monkeypatch.delenv("WAHA_OWNER_ALERT_CONFIG_FILE", raising=False)
+    monkeypatch.delenv("WAHA_OWNER_ALERT_ENABLED", raising=False)
+    assert owner_alerts.send_owner_alert("a", "r", session="notify_team")["status"] == "disabled"
     with pytest.raises(ValueError):
         owner_alerts.send_owner_alert("a", "r", session="default")
     with pytest.raises(TypeError):
-        owner_alerts.send_owner_alert("a", "r", session="shoresy", text="forged")
+        owner_alerts.send_owner_alert("a", "r", session="notify_team", text="forged")
     with pytest.raises(TypeError):
         owner_alerts.send_owner_alert("a", "r")
 
@@ -250,3 +251,21 @@ def test_stale_intent_after_claim_is_held_without_post(service):
     wire.submit_text = delayed
     assert svc.send("alert-1", "request-1")["status"] == "uncertain"
     assert not wire.calls
+
+
+def test_legacy_wire_key_preserves_digest_and_receipt_scope(service):
+    svc, wire, source = service
+    old = OwnerAlertService(wire, source, session=svc.session, enabled=True,
+        ledger_path=svc.ledger_path, owner_chat_id=OWNER, owner_sender_id=OWNER,
+        owner_account_id=OWNER, sender_account_id=BOT, policy_version=svc.policy_version,
+        clock=svc.clock, sender_field="notify_team_account_id")
+    record = source.value
+    record["notify_team_account_id"] = record.pop("sender_account_id")
+    with pytest.raises(ValueError, match="payload hash"):
+        old._validate_intent(record, "alert-1", "request-1", check_time=True)
+    record["payload_hash"] = payload_hash(record)
+    with pytest.raises(ValueError, match="missing fields"):
+        svc._validate_intent(record, "alert-1", "request-1", check_time=True)
+    assert old.send("alert-1", "request-1")["status"] == "submitted"
+    assert svc.receipt("request-1")["message_id"] == OUTGOING
+    assert len(wire.calls) == 1

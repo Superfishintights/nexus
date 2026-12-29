@@ -2,11 +2,11 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional
 from nexus.tool_registry import register_tool
-from .client import list_stoke_venues, get_availability, get_open_matches, format_availability, notify
+from .client import list_configured_venues, get_availability, get_open_matches, format_availability, notify
 
-@register_tool(namespace="playtomic", aliases=["venues", "stoke_venues", "padel_venues", "padel_courts", "local_padel"], description="List the configured Stoke-on-Trent Playtomic venues from the bot registry. include_unconfigured is retained for compatibility; geographic discovery is unavailable.", examples=['load_tool("playtomic.list_venues")()'])
+@register_tool(namespace="playtomic", aliases=["venues", "stoke_venues", "padel_venues", "padel_courts", "local_padel"], description="List the configured Playtomic venues from your venue registry. include_unconfigured is retained for compatibility; geographic discovery is unavailable.", examples=['load_tool("playtomic.list_venues")()'])
 def list_venues(include_unconfigured: bool = False) -> List[Dict[str, Any]]:
-    return list_stoke_venues(include_unconfigured=include_unconfigured)
+    return list_configured_venues(include_unconfigured=include_unconfigured)
 
 @register_tool(namespace="playtomic", aliases=["availability", "court_availability", "padel_availability", "padel_court_availability", "court_slots", "padel_slots", "booking_slots", "tonight_padel", "padel_tonight"], tool_class="write", description="Look up private booking slots for configured Playtomic venues. The legacy send_ntfy=True option sends a notification. The public website can refuse automated availability requests with HTTP 403. For notification delivery use playtomic.send_court_availability. Only when the user asks to create a public/open match, set include_open_match_links=True to add links to the club Open Matches tab with the requested date/time. Court slots and prices remain private booking references; public match availability, duration and price must be confirmed in Playtomic. Does not create, join or pay for a match.", examples=['load_tool("playtomic.get_court_availability")("2026-06-07", start_time="17:00")', 'load_tool("playtomic.get_court_availability")("2026-10-07", start_time="18:00", include_open_match_links=True)'])
 def get_court_availability(day: str, *, tenant_ids: Optional[List[str]] = None, start_time: Optional[str] = None, end_time: Optional[str] = None, min_duration: Optional[int] = None, include_open_match_links: bool = False, send_ntfy: bool = False) -> Dict[str, Any]:

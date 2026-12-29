@@ -61,6 +61,14 @@ The CLI creates a local `compose.override.yaml` after a successful build. This f
 
 The CLI preserves custom overrides and refuses to replace them. Use the explicit Docker targets below if you manage your own Compose files. If you set `COMPOSE_FILE` in an environment file, use `--start` or the printed command with both `-f` options. An explicit `docker compose -f compose.yaml` by itself selects core only. The build needs package registry access. If your BuildKit environment requires the host network for DNS, set `NEXUS_BUILD_NETWORK=host` for the build on a trusted host.
 
+## Upgrade an existing installation
+
+Keep a copy of the current image ID, Compose configuration and private state. Select the packs your clients need before rebuilding. A fresh checkout builds an empty gateway until you make that selection. For the complete supported set, run `nexus install --all`.
+
+- If you already use a Playtomic venue registry, mount your own file and set `PLAYTOMIC_VENUE_REGISTRY`. New images have an empty list. See the [registry example](../tool_packs/nexus_tools_playtomic/README.md).
+- For WAHA owner tools, follow the [explicit sender configuration](../tool_packs/nexus_tools_waha/README.md) before upgrading. Keep the same sender, ledger and pending identifiers. Do not replay submissions.
+- The [Pi extension](../integrations/pi-nexus/README.md) accepts an explicit certificate path with `PI_NEXUS_MCP_CA_FILE`. Use it if your existing certificate uses a different filename.
+
 ## Explicit Docker targets
 
 ```sh

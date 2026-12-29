@@ -16,7 +16,7 @@ AUDIOBOOKSHELF_TIMEOUT_S=30
 AUDIOBOOKSHELF_RESOLVE=abs.example.com:443:192.0.2.10
 
 # Required before any local file upload. Comma-separated absolute roots.
-AUDIOBOOKSHELF_UPLOAD_ROOTS=/home/user/Books,/home/user/Downloads
+AUDIOBOOKSHELF_UPLOAD_ROOTS=/srv/example/Books,/srv/example/Downloads
 AUDIOBOOKSHELF_MAX_UPLOAD_BYTES=21474836480
 ```
 
@@ -41,9 +41,6 @@ Nexus server so the runtime catalog is rebuilt.
 ```bash
 python -m py_compile tool_packs/nexus_tools_audiobookshelf/nexus_tools_audiobookshelf/*.py
 pytest -q tool_packs/nexus_tools_audiobookshelf/tests --import-mode=importlib
-python ~/.codex/skills/nexus-tool-builder/scripts/validate_nexus_toolset.py \
-  --service-dir tool_packs/nexus_tools_audiobookshelf/nexus_tools_audiobookshelf \
-  --namespace audiobookshelf --expected-canonical 60 --strict-counts
 ```
 
 Development and CI must not exercise write, admin mutation, upload, or

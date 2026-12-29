@@ -40,18 +40,18 @@ class Transport:
 def service(tmp_path):
     tmp_path.chmod(0o700)
     wire = Transport()
-    svc = OwnerMessageService(wire, enabled=True, ledger_path=tmp_path / "messages.sqlite",
-        owner_account_id=OWNER, shoresy_account_id=BOT)
+    svc = OwnerMessageService(wire, session="notify_team", enabled=True, ledger_path=tmp_path / "messages.sqlite",
+        owner_account_id=OWNER, sender_account_id=BOT)
     return svc, wire
 
 
 def test_submit_duplicate_restart_and_disabled_receipts(service):
     svc, wire = service
     first = svc.send("Synthetic completion", "request-1")
-    assert first == {"request_id": "request-1", "status": "submitted", "session": "shoresy",
+    assert first == {"request_id": "request-1", "status": "submitted", "session": "notify_team",
         "message_id": OUTGOING, "retry_allowed": False, "duplicate": False, "reason": None}
     assert svc.send("Synthetic completion", "request-1")["duplicate"] is True
-    restarted = OwnerMessageService(ledger_path=svc.ledger_path, owner_account_id=OWNER, shoresy_account_id=BOT)
+    restarted = OwnerMessageService(session="notify_team", ledger_path=svc.ledger_path, owner_account_id=OWNER, sender_account_id=BOT)
     assert restarted.receipt("request-1")["message_id"] == OUTGOING
     assert restarted.send("Synthetic completion", "request-1")["status"] == "submitted"
     assert restarted.send("Another completion", "request-2")["status"] == "disabled"
@@ -101,8 +101,8 @@ def test_timeout_never_retries_after_restart(service):
     svc, wire = service
     wire.error = TimeoutError("outcome unknown")
     assert svc.send("Synthetic", "request-1")["status"] == "uncertain"
-    restarted = OwnerMessageService(wire, enabled=True, ledger_path=svc.ledger_path,
-        owner_account_id=OWNER, shoresy_account_id=BOT)
+    restarted = OwnerMessageService(wire, session="notify_team", enabled=True, ledger_path=svc.ledger_path,
+        owner_account_id=OWNER, sender_account_id=BOT)
     assert restarted.send("Synthetic", "request-1")["duplicate"] is True
     assert len(wire.calls) == 1
 
@@ -127,10 +127,11 @@ def test_account_mismatch_before_claim_is_not_sent(service):
     assert svc.receipt("request-1")["status"] == "not_found"
 
 
-def test_identity_scope_change_rejects_ledger(service):
+@pytest.mark.parametrize("field,value", [("owner_account_id", BOT), ("session", "another")])
+def test_identity_scope_change_rejects_ledger(service, field, value):
     svc, wire = service
     svc.send("Synthetic", "request-1")
-    svc.owner_account_id = BOT
+    setattr(svc, field, value)
     with pytest.raises(ValueError, match="different account identities"):
         svc.receipt("request-1")
     assert len(wire.calls) == 1
@@ -163,19 +164,20 @@ def test_private_ledger_directory_and_file_required(service, tmp_path):
 
 
 def test_tools_require_explicit_session_and_accept_no_recipient(monkeypatch):
-    monkeypatch.delenv("WAHA_SHORESY_OWNER_MESSAGE_CONFIG_FILE", raising=False)
-    monkeypatch.delenv("WAHA_SHORESY_OWNER_MESSAGE_ENABLED", raising=False)
-    assert owner_messages.send_owner_message("Synthetic", "r", session="shoresy")["status"] == "disabled"
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
+    monkeypatch.delenv("WAHA_OWNER_MESSAGE_CONFIG_FILE", raising=False)
+    monkeypatch.delenv("WAHA_OWNER_MESSAGE_ENABLED", raising=False)
+    assert owner_messages.send_owner_message("Synthetic", "r", session="notify_team")["status"] == "disabled"
     for session in ("default", "", None):
-        with pytest.raises(ValueError, match="explicit session=shoresy"):
+        with pytest.raises(ValueError, match="session"):
             owner_messages.send_owner_message("Synthetic", "r", session=session)
-        with pytest.raises(ValueError, match="explicit session=shoresy"):
+        with pytest.raises(ValueError, match="session"):
             owner_messages.get_owner_message_receipt("r", session=session)
     with pytest.raises(TypeError):
         owner_messages.send_owner_message("Synthetic", "r")
     with pytest.raises(TypeError):
-        owner_messages.send_owner_message("Synthetic", "r", "shoresy")
+        owner_messages.send_owner_message("Synthetic", "r", "notify_team")
     with pytest.raises(TypeError):
-        owner_messages.send_owner_message("Synthetic", "r", session="shoresy", chat_id=OWNER)
+        owner_messages.send_owner_message("Synthetic", "r", session="notify_team", chat_id=OWNER)
     with pytest.raises(TypeError):
         owner_messages.get_owner_message_receipt("r")

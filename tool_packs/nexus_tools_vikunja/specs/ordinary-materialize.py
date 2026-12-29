@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 root = Path(__file__).parents[1]
-spec = json.loads((root/'specs/live-v2-2.7.0.json').read_text())
+spec = json.loads((root/'specs/reference-v2-2.7.0.json').read_text())
 # module, canonical function, method, API path, signature, endpoint, dispatch
 operations = [
 ('time_entries','list_time_entries','GET','/time-entries','page: int = 1, per_page: int = 50, query: str | None = None, params: dict[str, Any] | None = None',"'time-entries'",'page'),

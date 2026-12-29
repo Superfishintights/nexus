@@ -1,40 +1,20 @@
-# Nexus Bundle
+# Use the Nexus core bundle
 
-This repo can generate a single-file bundle for copy/paste deployment of `nexus-core` files.
+The single-file bundle contains the gateway runtime, Python package metadata and core tests. Use a full [source checkout](README.md) for Docker builds and integration packs.
 
-Build:
+## Check and apply
 
-```bash
-python scripts/build_nexus_bundle.py
+Run the following from the directory containing the downloaded bundle. Replace the target with the checkout you want to update.
+
+```sh
+python3 nexus_bundle.py /path/to/checkout --list
+python3 nexus_bundle.py /path/to/checkout --dry-run
 ```
 
-Output:
+Review the file list and differences, then run `python3 nexus_bundle.py /path/to/checkout` to apply them. Changed files have backups by default. Use `--backup-dir` for another location. Files absent from the bundle remain on disk.
 
-- `nexus_bundle.py`
+## Build from source
 
-Apply on target checkout:
+From a clean checkout, run `python3 scripts/build_nexus_bundle.py`. The script uses tracked files under `nexus/` and skips symlinks, hidden directories and build outputs. New files need to be added to Git before they can enter a bundle. Commit reviewed source before building to embed the correct revision.
 
-```bash
-python nexus_bundle.py /path/to/existing/repo
-```
-
-Flags:
-
-- `--dry-run`
-- `--list`
-- `--no-backup`
-- `--backup-dir <dir>`
-
-## Scope
-
-Bundle profile is core-only (`nexus/**`):
-
-- Runtime modules under `nexus/`
-- `nexus/pyproject.toml`
-- Core tests under `nexus/`
-
-Not included:
-
-- `tool_packs/`
-- legacy `tools/`
-- caches and build artifacts
+When building from an extracted source archive, there is no Git index. Use a fresh archive and check the file list before sharing it.

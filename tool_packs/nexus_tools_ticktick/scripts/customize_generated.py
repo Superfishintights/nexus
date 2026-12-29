@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 root = Path(__file__).parents[1]
-report = json.loads((root/'spec/generation-report.json').read_text())
+operations = json.loads((root/'spec/operation-contracts.json').read_text())
 spec = json.loads((root/'spec/openapi.json').read_text())
 pkg = root/'nexus_tools_ticktick'
 pkg.mkdir(exist_ok=True)
@@ -16,7 +16,7 @@ names = {
 'Get Task By Project ID And Task ID':'get_task','Delete Task':'delete_task','Add Task Comment':'add_task_comment','Delete Task Comment':'delete_task_comment','Get Task Comments':'list_task_comments','Complete Task':'complete_task',
 'Get Tags':'list_tags','Assign Task':'assign_task','Batch Create or Update Tasks':'batch_tasks','Complete Multiple Tasks':'complete_tasks','List Completed Tasks':'list_completed_tasks','Filter Tasks':'filter_tasks','Move Task':'move_tasks','Search Tasks':'search_tasks','Unassign Task':'unassign_task','List Undone Tasks':'list_undone_tasks','Update Task':'update_task'}
 contracts=[]
-for op in report['canonical']:
+for op in operations:
     name=names.get(op['summary'],op['name'])
     text=(root/'_generation/ticktick'/op['filename']).read_text()
     text=text.replace(op['name'], name)

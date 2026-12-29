@@ -1,4 +1,4 @@
-"""Exercise the narrow new proactive transport with synthetic WAHA reads."""
+"""Exercise the owner alert transport with synthetic WAHA reads."""
 import copy
 import json
 from pathlib import Path
@@ -28,22 +28,26 @@ class Response:
 
 @pytest.fixture
 def transport(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAHA_OWNER_SENDER_SESSION", "notify_team")
     tmp_path.chmod(0o700)
     key = tmp_path / "key"
     key.write_text("synthetic")
     key.chmod(0o600)
+    token_file = tmp_path / "intent-token"
+    token_file.write_text("synthetic-intent-token")
+    token_file.chmod(0o600)
     routes = tmp_path / "routes.json"
-    routes.write_text(json.dumps({"shoresy": {"api_key_file": str(key), "base_url": "http://shoresy.test",
+    routes.write_text(json.dumps({"notify_team": {"api_key_file": str(key), "base_url": "http://sender.test",
         "backend_session": "default", "expected_me_id": BOT, "read_only": True}}))
     cfg = {"owner_chat_id": OWNER, "owner_sender_id": OWNER, "owner_account_id": OWNER,
-        "shoresy_account_id": BOT, "policy_version": "assistant-policy-v1", "ledger_path": str(tmp_path / "ledger.sqlite"),
-        "intent_base_url": "http://127.0.0.1:8013", "intent_token_file": str(key)}
+        "sender_account_id": BOT, "policy_version": "example-policy-v1", "ledger_path": str(tmp_path / "ledger.sqlite"),
+        "intent_base_url": "http://127.0.0.1:8080", "intent_token_file": str(token_file)}
     path = tmp_path / "alerts.json"
     path.write_text(json.dumps(cfg))
     path.chmod(0o600)
-    for name, value in {"WAHA_API_KEY": "fake", "WAHA_URL": "http://personal.test",
-        "WAHA_SESSION_CREDENTIALS_FILE": str(routes), "WAHA_SHORESY_OWNER_ALERT_ENABLED": "true",
-        "WAHA_SHORESY_OWNER_ALERT_CONFIG_FILE": str(path)}.items():
+    for name, value in {"WAHA_API_KEY": "fake", "WAHA_URL": "http://primary.test",
+        "WAHA_SESSION_CREDENTIALS_FILE": str(routes), "WAHA_OWNER_ALERT_ENABLED": "true",
+        "WAHA_OWNER_ALERT_CONFIG_FILE": str(path)}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(client, "_session_clients", {})
     state = {"owner": OWNER, "bot": BOT, "status": "WORKING", "outgoing": "true_" + OWNER + "_ALERT", "calls": []}
@@ -52,23 +56,23 @@ def transport(tmp_path, monkeypatch):
         body = json.loads(req.data) if req.data else None
         state["calls"].append((url.hostname, req.get_method(), url.path, body))
         if url.path.endswith("/me"):
-            return Response({"id": state["owner"] if url.hostname == "personal.test" else state["bot"]})
+            return Response({"id": state["owner"] if url.hostname == "primary.test" else state["bot"]})
         if url.path == "/api/sessions/default":
             return Response({"name": "default", "status": state["status"], "me": {"id": state["bot"]}})
         if url.path == "/api/sendText":
-            assert url.hostname == "shoresy.test"
+            assert url.hostname == "sender.test"
             return Response({"id": state["outgoing"]})
         raise AssertionError("unexpected request")
     monkeypatch.setattr(client._OwnerReplyReadClient, "_open", open_request)
-    monkeypatch.setattr(client._OwnerReplyPersonalClient, "_open", open_request)
-    return owner_alert_client.get_owner_alert_client("shoresy").transport, state, path
+    monkeypatch.setattr(client._OwnerReplyPrimaryClient, "_open", open_request)
+    return owner_alert_client.get_owner_alert_client("notify_team").transport, state, path
 
 
 def test_fixed_owner_backend_and_no_fabricated_origin(transport):
     wire, state, _ = transport
     wire.submit_text("synthetic body")
     posts = [v for v in state["calls"] if v[1] == "POST"]
-    assert posts == [("shoresy.test", "POST", "/api/sendText", {
+    assert posts == [("sender.test", "POST", "/api/sendText", {
         "session": "default", "chatId": OWNER, "text": "synthetic body", "linkPreview": False})]
     assert len([v for v in state["calls"] if v[2].endswith("/me")]) == 2
 
@@ -91,15 +95,15 @@ def test_other_chat_receipt_is_not_success(transport):
 
 def test_gate_off_receipts_do_not_require_transport(transport, monkeypatch):
     _, state, path = transport
-    monkeypatch.setenv("WAHA_SHORESY_OWNER_ALERT_ENABLED", "false")
+    monkeypatch.setenv("WAHA_OWNER_ALERT_ENABLED", "false")
     monkeypatch.setattr(owner_alert_client, "get_client", lambda *a: (_ for _ in ()).throw(AssertionError("no WAHA reads")))
-    service = owner_alert_client.get_owner_alert_client("shoresy")
+    service = owner_alert_client.get_owner_alert_client("notify_team")
     assert service.receipt("unknown")["status"] == "not_found"
     assert service.send("a", "r")["status"] == "disabled"
     assert state["calls"] == []
 
 
-@pytest.mark.parametrize("url", ["https://example.com", "https://8.8.8.8", "http://127.0.0.1/path", "http://user@127.0.0.1", "http://127.0.0.1/?token=x"])
+@pytest.mark.parametrize("url", ["https://example.com", "https://192.0.2.1", "http://127.0.0.1/path", "http://user@127.0.0.1", "http://127.0.0.1/?token=x"])
 def test_private_intent_source_rejects_external_or_ambiguous_origin(url):
     with pytest.raises(ValueError):
         owner_alert_client.AlertIntentSource(url, "fake")
@@ -147,3 +151,23 @@ def test_private_eligibility_false_is_fail_closed(monkeypatch):
     with pytest.raises(ValueError, match="no longer eligible"):
         owner_alert_client.AlertIntentSource("http://127.0.0.1", "fake").verify_eligibility("a")
     assert requests[0].full_url.endswith("/owner-alert-intents/a/eligibility")
+
+
+def test_previous_sender_field_is_bound_to_the_explicit_session(transport, monkeypatch):
+    _, _, path = transport
+    monkeypatch.setenv("WAHA_OWNER_ALERT_ENABLED", "false")
+    config = json.loads(path.read_bytes())
+    config["notify_team_account_id"] = config.pop("sender_account_id")
+    path.write_text(json.dumps(config))
+    service = owner_alert_client.get_owner_alert_client("notify_team")
+    assert service.sender_field == "notify_team_account_id" and service.sender_account_id == BOT
+    assert not service.enabled
+    config["sender_account_id"] = BOT
+    path.write_text(json.dumps(config))
+    with pytest.raises(ValueError):
+        owner_alert_client.get_owner_alert_client("notify_team")
+    del config["sender_account_id"]
+    config["other_account_id"] = config.pop("notify_team_account_id")
+    path.write_text(json.dumps(config))
+    with pytest.raises(ValueError):
+        owner_alert_client.get_owner_alert_client("notify_team")

@@ -17,27 +17,27 @@ sys.path.insert(0, str(PACK_ROOT))
 from nexus_tools_waha import api, client, extras, forwarding  # noqa: E402
 
 
-SHORESY_ID = "447700900123@c.us"
-PERSONAL_ID = "447700900456@c.us"
+SECONDARY_ID = "447700900123@c.us"
+PRIMARY_ID = "447700900456@c.us"
 DESTINATION = "447700900789@c.us"
-PERSONAL_URL = "http://personal-waha.internal:3000"
-SHORESY_URL = "http://shoresy-waha.internal:3001"
+PRIMARY_URL = "http://primary-waha.test:3000"
+SECONDARY_URL = "http://secondary-waha.test:3001"
 
 
 @pytest.fixture
 def accounts(tmp_path, monkeypatch):
-    monkeypatch.setenv("WAHA_URL", PERSONAL_URL)
-    monkeypatch.setenv("WAHA_API_KEY", "personal-key")
-    monkeypatch.setenv("WAHA_CONTROL_API_KEY", "personal-control")
-    read_key = tmp_path / "shoresy-read.key"
-    control_key = tmp_path / "shoresy-control.key"
-    read_key.write_text("shoresy-key", encoding="utf-8")
-    control_key.write_text("shoresy-control", encoding="utf-8")
+    monkeypatch.setenv("WAHA_URL", PRIMARY_URL)
+    monkeypatch.setenv("WAHA_API_KEY", "primary-key")
+    monkeypatch.setenv("WAHA_CONTROL_API_KEY", "primary-control")
+    read_key = tmp_path / "secondary-read.key"
+    control_key = tmp_path / "secondary-control.key"
+    read_key.write_text("secondary-key", encoding="utf-8")
+    control_key.write_text("secondary-control", encoding="utf-8")
     mapping_path = tmp_path / "sessions.json"
     route = {
-        "base_url": SHORESY_URL,
+        "base_url": SECONDARY_URL,
         "backend_session": "default",
-        "expected_me_id": SHORESY_ID,
+        "expected_me_id": SECONDARY_ID,
         "read_only": False,
         "api_key_file": str(read_key),
         "control_api_key_file": str(control_key),
@@ -46,7 +46,7 @@ def accounts(tmp_path, monkeypatch):
     def save(changes=None):
         if changes:
             route.update(changes)
-        mapping_path.write_text(json.dumps({"shoresy": route}), encoding="utf-8")
+        mapping_path.write_text(json.dumps({"secondary": route}), encoding="utf-8")
 
     save()
     monkeypatch.setenv("WAHA_SESSION_CREDENTIALS_FILE", str(mapping_path))
@@ -72,13 +72,13 @@ class FakeResponse:
 
 @pytest.fixture
 def wire(monkeypatch):
-    state = {"identity": SHORESY_ID, "calls": []}
+    state = {"identity": SECONDARY_ID, "calls": []}
 
     def urlopen(request, *, timeout):
         parsed = urlsplit(request.full_url)
         path = unquote(parsed.path)
-        is_shoresy = parsed.hostname == "shoresy-waha.internal"
-        identity = state["identity"] if is_shoresy else PERSONAL_ID
+        is_secondary = parsed.hostname == "secondary-waha.test"
+        identity = state["identity"] if is_secondary else PRIMARY_ID
         me = {"id": identity, "pushName": "Fixture account"} if identity else None
         call = {
             "url": request.full_url,
@@ -95,12 +95,12 @@ def wire(monkeypatch):
         if path == "/api/sessions":
             return FakeResponse([
                 {"name": "default", "status": "WORKING", "me": me, "config": {"webhooks": [{"hmac": {"key": "do-not-expose"}}]}},
-                {"name": "unrelated" if is_shoresy else "shoresy", "status": "STOPPED", "me": {"id": "447700900999@c.us"}},
+                {"name": "unrelated" if is_secondary else "secondary", "status": "STOPPED", "me": {"id": "447700900999@c.us"}},
             ])
         if path == "/api/sessions/default":
             return FakeResponse({"name": "default", "status": "WORKING", "me": me})
         if "/messages/ABC" in path:
-            return FakeResponse({"id": f"false_{PERSONAL_ID}_ABC", "fromMe": False})
+            return FakeResponse({"id": f"false_{PRIMARY_ID}_ABC", "fromMe": False})
         if path.endswith("/messages"):
             return FakeResponse([])
         return FakeResponse({"ok": True})
@@ -113,59 +113,59 @@ def data_calls(wire):
     return [call for call in wire["calls"] if not call["path"].endswith("/me")]
 
 
-def test_personal_default_keeps_original_host_key_and_session(accounts, wire):
-    api.get_messages(PERSONAL_ID)
-    api.send_text(PERSONAL_ID, "Personal fixture")
-    assert all(call["host"] == "personal-waha.internal" and call["key"] == "personal-key" for call in wire["calls"])
-    assert wire["calls"][0]["path"] == f"/api/default/chats/{PERSONAL_ID}/messages"
+def test_primary_default_keeps_original_host_key_and_session(accounts, wire):
+    api.get_messages(PRIMARY_ID)
+    api.send_text(PRIMARY_ID, "Primary fixture")
+    assert all(call["host"] == "primary-waha.test" and call["key"] == "primary-key" for call in wire["calls"])
+    assert wire["calls"][0]["path"] == f"/api/default/chats/{PRIMARY_ID}/messages"
     assert wire["calls"][1]["body"]["session"] == "default"
 
 
 def test_routed_path_query_and_body_use_only_isolated_transport(accounts, wire):
-    api.get_messages(PERSONAL_ID, session="shoresy")
-    extras.get_contact(PERSONAL_ID, session="shoresy")
-    payload = "Keep shoresy and default unchanged in this message"
-    api.send_text(DESTINATION, payload, session="shoresy")
+    api.get_messages(PRIMARY_ID, session="secondary")
+    extras.get_contact(PRIMARY_ID, session="secondary")
+    payload = "Keep secondary and default unchanged in this message"
+    api.send_text(DESTINATION, payload, session="secondary")
 
     calls = data_calls(wire)
     assert [call["path"] for call in calls] == [
-        f"/api/default/chats/{PERSONAL_ID}/messages", "/api/contacts", "/api/sendText",
+        f"/api/default/chats/{PRIMARY_ID}/messages", "/api/contacts", "/api/sendText",
     ]
     assert calls[1]["query"]["session"] == ["default"]
     assert calls[2]["body"] == {"session": "default", "chatId": DESTINATION, "text": payload}
-    assert all(call["host"] == "shoresy-waha.internal" and call["key"] == "shoresy-key" for call in wire["calls"])
+    assert all(call["host"] == "secondary-waha.test" and call["key"] == "secondary-key" for call in wire["calls"])
     assert len([call for call in wire["calls"] if call["path"] == "/api/sessions/default/me"]) == 3
 
 
 def test_routed_client_does_not_mutate_caller_payload_or_query(accounts, wire):
-    selected = client.get_client("shoresy")
-    body = {"session": "shoresy", "text": "shoresy", "nested": {"session": "shoresy"}}
-    params = {"session": "shoresy", "query": "shoresy"}
+    selected = client.get_client("secondary")
+    body = {"session": "secondary", "text": "secondary", "nested": {"session": "secondary"}}
+    params = {"session": "secondary", "query": "secondary"}
     original_body, original_params = copy.deepcopy(body), copy.deepcopy(params)
     selected.request("POST", "/api/sendText", body=body, params=params)
     assert body == original_body and params == original_params
     call = data_calls(wire)[0]
     assert call["body"] == {**original_body, "session": "default"}
-    assert call["query"] == {"session": ["default"], "query": ["shoresy"]}
+    assert call["query"] == {"session": ["default"], "query": ["secondary"]}
 
 
 @pytest.mark.parametrize("kind", ["path", "body", "params"])
 def test_routed_selector_mismatch_never_performs_data_request(accounts, wire, kind):
-    selected = client.get_client("shoresy")
+    selected = client.get_client("secondary")
     kwargs = {"body": {"session": "default"}} if kind == "body" else {"params": {"session": "default"}} if kind == "params" else {}
-    path = f"/api/default/chats/{PERSONAL_ID}/messages" if kind == "path" else "/api/sendText"
+    path = f"/api/default/chats/{PRIMARY_ID}/messages" if kind == "path" else "/api/sendText"
     with pytest.raises((ValueError, RuntimeError)):
         selected.request("POST", path, **kwargs)
     assert data_calls(wire) == []
 
 
-@pytest.mark.parametrize("identity", [None, PERSONAL_ID])
+@pytest.mark.parametrize("identity", [None, PRIMARY_ID])
 def test_identity_must_match_before_each_data_request(accounts, wire, identity):
-    api.get_messages(PERSONAL_ID, session="shoresy")
+    api.get_messages(PRIMARY_ID, session="secondary")
     wire["identity"] = identity
     wire["calls"].clear()
     with pytest.raises((ValueError, RuntimeError)):
-        api.send_text(DESTINATION, "Must not send", session="shoresy")
+        api.send_text(DESTINATION, "Must not send", session="secondary")
     assert len(wire["calls"]) == 1
     assert wire["calls"][0]["path"] == "/api/sessions/default/me"
     assert wire["calls"][0]["method"] == "GET"
@@ -173,38 +173,38 @@ def test_identity_must_match_before_each_data_request(accounts, wire, identity):
 
 def test_diagnostic_get_me_allows_disconnected_but_rejects_wrong_account(accounts, wire):
     wire["identity"] = None
-    assert api.get_me(session="shoresy") is None
-    wire["identity"] = PERSONAL_ID
+    assert api.get_me(session="secondary") is None
+    wire["identity"] = PRIMARY_ID
     with pytest.raises((ValueError, RuntimeError)):
-        api.get_me(session="shoresy")
+        api.get_me(session="secondary")
     assert all(call["path"] == "/api/sessions/default/me" for call in wire["calls"])
 
 
 def test_health_verifies_isolated_identity(accounts, wire):
-    result = api.get_health(session="shoresy")
+    result = api.get_health(session="secondary")
     assert result is not None
     assert {call["path"] for call in wire["calls"]} == {"/health", "/api/sessions/default/me"}
-    assert all(call["host"] == "shoresy-waha.internal" for call in wire["calls"])
-    wire["identity"] = PERSONAL_ID
+    assert all(call["host"] == "secondary-waha.test" for call in wire["calls"])
+    wire["identity"] = PRIMARY_ID
     with pytest.raises((ValueError, RuntimeError)):
-        api.get_health(session="shoresy")
+        api.get_health(session="secondary")
 
 
 def test_duplicate_backend_default_names_remain_distinct_logical_sessions(accounts, wire):
     records = api.list_sessions()
-    assert [record["name"] for record in records] == ["default", "shoresy"]
-    assert [record["me"]["id"] for record in records] == [PERSONAL_ID, SHORESY_ID]
+    assert [record["name"] for record in records] == ["default", "secondary"]
+    assert [record["me"]["id"] for record in records] == [PRIMARY_ID, SECONDARY_ID]
     assert all(record["config"]["webhooks"][0]["hmac"]["key"] == "[redacted]" for record in records)
-    selected = api.list_sessions(session="shoresy")
-    assert [record["name"] for record in selected] == ["shoresy"]
-    assert api.get_session("shoresy")["name"] == "shoresy"
+    selected = api.list_sessions(session="secondary")
+    assert [record["name"] for record in selected] == ["secondary"]
+    assert api.get_session("secondary")["name"] == "secondary"
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"])
 def test_read_only_blocks_writes_before_any_network(accounts, wire, method):
     accounts["save"]({"read_only": True})
     with pytest.raises((ValueError, RuntimeError, PermissionError)):
-        client.get_client("shoresy").request(method, "/api/sendText", body={"session": "shoresy"})
+        client.get_client("secondary").request(method, "/api/sendText", body={"session": "secondary"})
     assert wire["calls"] == []
 
 
@@ -212,84 +212,84 @@ def test_read_only_blocks_control_before_reading_missing_control_secret(accounts
     accounts["save"]({"read_only": True})
     accounts["control_key"].unlink()
     with pytest.raises((ValueError, RuntimeError, PermissionError), match="[Rr]ead.only"):
-        client.get_control_client("shoresy")
+        client.get_control_client("secondary")
     assert wire["calls"] == []
-    assert api.get_messages(PERSONAL_ID, session="shoresy") == []
+    assert api.get_messages(PRIMARY_ID, session="secondary") == []
 
 
 @pytest.mark.parametrize("operation", [
-    lambda: client.get_control_client("shoresy"),
-    lambda: api.start_session("shoresy"),
-    lambda: api.stop_session("shoresy"),
-    lambda: api.restart_session("shoresy"),
-    lambda: api.get_qr("shoresy"),
-    lambda: api.request_pairing_code("447700900123", session="shoresy"),
+    lambda: client.get_control_client("secondary"),
+    lambda: api.start_session("secondary"),
+    lambda: api.stop_session("secondary"),
+    lambda: api.restart_session("secondary"),
+    lambda: api.get_qr("secondary"),
+    lambda: api.request_pairing_code("447700900123", session="secondary"),
 ], ids=["control-client", "start", "stop", "restart", "qr", "pairing"])
 def test_routed_control_refuses_even_writable_routes_before_secret_or_network(accounts, wire, operation):
     accounts["control_key"].unlink()
     with pytest.raises((ValueError, RuntimeError, PermissionError), match="[Cc]ontrol|[Dd]eployment"):
         operation()
     assert wire["calls"] == []
-    assert client.get_client().api_key == "personal-key"
+    assert client.get_client().api_key == "primary-key"
 
 
 @pytest.mark.parametrize("operation", [api.get_session, api.list_sessions])
 def test_diagnostic_session_metadata_rejects_mismatched_identity(accounts, wire, operation):
-    wire["identity"] = PERSONAL_ID
+    wire["identity"] = PRIMARY_ID
     with pytest.raises((ValueError, RuntimeError)):
-        operation(session="shoresy")
-    assert all(call["host"] == "shoresy-waha.internal" for call in wire["calls"])
+        operation(session="secondary")
+    assert all(call["host"] == "secondary-waha.test" for call in wire["calls"])
 
 
 def test_forwarding_source_check_and_send_stay_on_same_route(accounts, wire):
-    forwarding.forward_message(PERSONAL_ID, "ABC", DESTINATION, session="shoresy")
+    forwarding.forward_message(PRIMARY_ID, "ABC", DESTINATION, session="secondary")
     calls = data_calls(wire)
     assert [call["path"] for call in calls] == [
-        f"/api/default/chats/{PERSONAL_ID}/messages/ABC", "/api/forwardMessage",
+        f"/api/default/chats/{PRIMARY_ID}/messages/ABC", "/api/forwardMessage",
     ]
     assert calls[-1]["body"] == {
-        "session": "default", "chatId": DESTINATION, "messageId": f"false_{PERSONAL_ID}_ABC",
+        "session": "default", "chatId": DESTINATION, "messageId": f"false_{PRIMARY_ID}_ABC",
     }
-    assert all(call["host"] == "shoresy-waha.internal" for call in wire["calls"])
+    assert all(call["host"] == "secondary-waha.test" for call in wire["calls"])
 
 
 @pytest.mark.parametrize("changes", [
-    {"base_url": "http://replacement.internal:3001"},
+    {"base_url": "http://replacement.test:3001"},
     {"backend_session": "replacement"},
     {"expected_me_id": "447700900999@c.us"},
     {"read_only": True},
 ])
 def test_route_changes_invalidate_only_affected_client(accounts, changes):
-    personal = client.get_client()
-    previous = client.get_client("shoresy")
+    primary = client.get_client()
+    previous = client.get_client("secondary")
     accounts["save"](changes)
-    assert client.get_client("shoresy") is not previous
-    assert client.get_client() is personal
+    assert client.get_client("secondary") is not previous
+    assert client.get_client() is primary
 
 
-def test_key_rotation_keeps_personal_client_and_route(accounts):
-    personal = client.get_client()
-    previous = client.get_client("shoresy")
-    accounts["read_key"].write_text("rotated-shoresy-key", encoding="utf-8")
-    current = client.get_client("shoresy")
-    assert current is not previous and current.api_key == "rotated-shoresy-key"
-    assert current.base_url == SHORESY_URL
-    assert client.get_client() is personal
+def test_key_rotation_keeps_primary_client_and_route(accounts):
+    primary = client.get_client()
+    previous = client.get_client("secondary")
+    accounts["read_key"].write_text("rotated-secondary-key", encoding="utf-8")
+    current = client.get_client("secondary")
+    assert current is not previous and current.api_key == "rotated-secondary-key"
+    assert current.base_url == SECONDARY_URL
+    assert client.get_client() is primary
 
 
 @pytest.mark.parametrize("empty", [False, True])
-def test_routed_missing_or_empty_secret_never_uses_personal_key(accounts, wire, empty):
+def test_routed_missing_or_empty_secret_never_uses_primary_key(accounts, wire, empty):
     if empty:
         accounts["read_key"].write_text("", encoding="utf-8")
     else:
         accounts["read_key"].unlink()
     with pytest.raises(ValueError):
-        api.get_messages(PERSONAL_ID, session="shoresy")
+        api.get_messages(PRIMARY_ID, session="secondary")
     assert wire["calls"] == []
-    assert client.get_client().api_key == "personal-key"
+    assert client.get_client().api_key == "primary-key"
 
 
-def test_isolated_transport_failure_never_tries_personal_transport(accounts, wire, monkeypatch):
+def test_isolated_transport_failure_never_tries_primary_transport(accounts, wire, monkeypatch):
     attempted_hosts = []
 
     def unavailable(request, *, timeout):
@@ -298,34 +298,34 @@ def test_isolated_transport_failure_never_tries_personal_transport(accounts, wir
 
     monkeypatch.setattr(client.urllib.request, "urlopen", unavailable)
     with pytest.raises(RuntimeError):
-        api.get_messages(PERSONAL_ID, session="shoresy")
-    assert attempted_hosts == ["shoresy-waha.internal"]
+        api.get_messages(PRIMARY_ID, session="secondary")
+    assert attempted_hosts == ["secondary-waha.test"]
 
 
 @pytest.mark.parametrize("missing", ["base_url", "backend_session", "expected_me_id"])
-def test_partial_route_never_falls_back_to_personal(accounts, wire, missing):
+def test_partial_route_never_falls_back_to_primary(accounts, wire, missing):
     del accounts["route"][missing]
     accounts["save"]()
     with pytest.raises(ValueError):
-        client.get_client("shoresy")
-    assert client.get_client().base_url == PERSONAL_URL
+        client.get_client("secondary")
+    assert client.get_client().base_url == PRIMARY_URL
     assert wire["calls"] == []
 
 
 @pytest.mark.parametrize("changes", [
     {"base_url": ""},
     {"base_url": "file:///tmp/waha"},
-    {"base_url": "http://user:password@shoresy-waha.internal"},
+    {"base_url": "http://user:password@secondary-waha.test"},
     {"backend_session": "../default"},
     {"expected_me_id": "447700900123@lid"},
     {"expected_me_id": "not-a-phone@c.us"},
     {"read_only": "true"},
 ])
-def test_invalid_route_fails_without_network_or_personal_fallback(accounts, wire, changes):
+def test_invalid_route_fails_without_network_or_primary_fallback(accounts, wire, changes):
     accounts["save"](changes)
     with pytest.raises(ValueError):
-        client.get_client("shoresy")
-    assert client.get_client().api_key == "personal-key"
+        client.get_client("secondary")
+    assert client.get_client().api_key == "primary-key"
     assert wire["calls"] == []
 
 
@@ -333,17 +333,17 @@ def test_legacy_secondary_mapping_keeps_same_host_and_session(accounts, wire):
     for key in ("base_url", "backend_session", "expected_me_id", "read_only"):
         del accounts["route"][key]
     accounts["save"]()
-    api.get_messages(PERSONAL_ID, session="shoresy")
+    api.get_messages(PRIMARY_ID, session="secondary")
     assert len(wire["calls"]) == 1
-    assert wire["calls"][0]["host"] == "personal-waha.internal"
-    assert wire["calls"][0]["path"] == f"/api/shoresy/chats/{PERSONAL_ID}/messages"
-    assert wire["calls"][0]["key"] == "shoresy-key"
+    assert wire["calls"][0]["host"] == "primary-waha.test"
+    assert wire["calls"][0]["path"] == f"/api/secondary/chats/{PRIMARY_ID}/messages"
+    assert wire["calls"][0]["key"] == "secondary-key"
 
 
-def test_routed_shoresy_still_cannot_access_personal_poll_adapter(accounts, monkeypatch, wire):
-    monkeypatch.setattr(api, "get_poll_client", lambda: pytest.fail("Personal poll adapter must not be accessed"))
-    with pytest.raises(ValueError, match="default personal session"):
-        api.get_poll_votes(PERSONAL_ID, session="shoresy")
-    with pytest.raises(ValueError, match="default personal session"):
-        api.send_poll(PERSONAL_ID, "Question", [{"id": "yes", "text": "Yes"}, {"id": "no", "text": "No"}], session="shoresy")
+def test_routed_secondary_still_cannot_access_primary_poll_adapter(accounts, monkeypatch, wire):
+    monkeypatch.setattr(api, "get_poll_client", lambda: pytest.fail("Primary poll adapter must not be accessed"))
+    with pytest.raises(ValueError, match="default session"):
+        api.get_poll_votes(PRIMARY_ID, session="secondary")
+    with pytest.raises(ValueError, match="default session"):
+        api.send_poll(PRIMARY_ID, "Question", [{"id": "yes", "text": "Yes"}, {"id": "no", "text": "No"}], session="secondary")
     assert wire["calls"] == []
