@@ -378,9 +378,10 @@ def policy_from_preset(name: str) -> ToolPolicy:
     raise ValueError(f"Unknown Nexus tool policy preset: {name}")
 
 
-def get_active_tool_policy() -> ToolPolicy:
+def get_active_tool_policy(*, catalog=None) -> ToolPolicy:
+    """Resolve combined server and caller grants on the supplied snapshot."""
     from .access import policy_for_request
-    return policy_for_request(server_policy())
+    return policy_for_request(server_policy(), catalog=catalog)
 
 
 def server_policy() -> ToolPolicy:

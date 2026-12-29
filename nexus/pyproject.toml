@@ -17,6 +17,10 @@ dependencies = [
     "uvicorn>=0.34,<1",
 ]
 
+[project.scripts]
+nexus = "nexus.pack_cli:main"
+nexus-sources = "nexus.source_check:main"
+
 [project.optional-dependencies]
 scoped = ["pydantic-monty==1.7.0"]
 test = [

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextvars import copy_context
 from threading import BoundedSemaphore
@@ -20,6 +21,14 @@ MAX_INPUT_BYTES = 256 * 1024
 # Bound admitted groups too, since ThreadPoolExecutor itself has an unbounded queue.
 _EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="nexus-dispatch")
 _CAPACITY = BoundedSemaphore(4)
+_ROWS = ("records", "items", "rows", "results", "bookmarks", "pages")
+_PAGE_FIELDS = frozenset({
+    "next", "cursor", "nextCursor", "next_cursor", "nextOffset", "next_offset",
+    "nextPageToken", "next_page_token", "hasMore", "has_more", "totalRecords",
+    "nextPage", "next_page", "nextToken", "next_token", "total", "page",
+    "pageSize", "complete", "partial", "truncated", "isLast", "hasNextPage",
+})
+_OUTCOME_FIELDS = frozenset({"ok", "success", "error", "errors", "statusCode"})
 
 
 def _validate(call: dict, policy: ToolPolicy, catalog: dict[str, ToolSpec], batch: bool) -> str | None:
@@ -54,36 +63,56 @@ def _validate(call: dict, policy: ToolPolicy, catalog: dict[str, ToolSpec], batc
     return None
 
 
-def _project(value: Any, fields: list[str]) -> Any:
+def _project(value: Any, fields: list[str]) -> tuple[Any, list[str]]:
     """Select exact keys only, never traverse paths or unrequested metadata."""
-    def select(row: dict) -> dict:
+    def select(row: dict, keys: list[str]) -> dict:
         if not isinstance(row, dict):
             raise ValueError("Expected object")
-        return {key: row[key] for key in fields if key in row}
+        return {key: row[key] for key in keys if key in row}
 
     if isinstance(value, list):
-        return [select(row) for row in value]
-    if isinstance(value, dict) and not any(key in value for key in fields):
-        # If this is a page, retain its row key and discard unrelated metadata.
-        rows = [k for k in ("records", "items", "rows", "results") if isinstance(value.get(k), list)]
-        if len(rows) == 1:
-            key = rows[0]
-            return {key: [select(row) for row in value[key]]}
-    return select(value)
+        return [select(row, fields) for row in value], []
+    selected = select(value, fields)
+    rows = [key for key in _ROWS if isinstance(value.get(key), list)]
+    # A cursor and individual row fields can be requested together. Keep
+    # explicit top-level selection (including whole collections) intact.
+    row_keys = [key for key in fields if key not in value]
+    if not rows:
+        return selected, []
+    if row_keys and selected.keys().isdisjoint(rows):
+        if len(rows) != 1:
+            raise ValueError("Ambiguous row collection")
+        key = rows[0]
+        selected[key] = [select(row, row_keys) for row in value[key]]
+    # Surface the omission, never the value of an unrequested cursor.
+    return selected, sorted((_PAGE_FIELDS & value.keys()) - selected.keys())
 
 
 def _failure(name: str, error: str, outcome: str) -> dict:
-    return {"success": False, "name": name, "error": error, "outcome": outcome}
+    response = {"success": False, "name": name, "error": error, "outcome": outcome}
+    if outcome == "unknown" and error == "Deadline exceeded":
+        response["advice"] = (
+            "The provider may still be working. Check progress before taking further action. "
+            "Do not repeat a write or a full scan. A timeout is not an empty result."
+        )
+    return response
 
 
 def _invoke(
     call: dict, policy: ToolPolicy, catalog: dict[str, ToolSpec], deadline: float,
-    batch: bool, max_result_chars: int,
+    batch: bool, max_result_chars: int, catalog_source: Callable | None,
 ) -> dict:
     name = call["name"]
     if time.monotonic() >= deadline:
         return _failure(name, "Deadline exceeded", "not_started")
     try:
+        # A refresh in another request must not redirect a queued call.
+        if catalog_source is not None:
+            current = catalog_source(refresh=False)
+            original = catalog[name]
+            canonical = original.alias_of or name
+            if current.get(name) != original or current.get(canonical) != catalog[canonical]:
+                return _failure(name, "Tool definition changed", "not_started")
         # Recheck batch membership after queueing. The runner checks the caller's
         # policy and resolves the operation again before invoking the provider.
         if batch and not tool_policy.is_batch_read(name, catalog[name]):
@@ -94,8 +123,6 @@ def _invoke(
         )
     except access.Blocked as exc:
         return {**_failure(name, "Access denied", "not_started"), **exc.status}
-    except KeyError:
-        return _failure(name, "Unknown tool", "not_started")
     except runner.RunnerExecutionError as exc:
         error = "Deadline exceeded" if exc.details.timed_out else "Tool execution failed"
         return _failure(name, error, "unknown")
@@ -103,9 +130,20 @@ def _invoke(
         # Provider exceptions may contain request URLs, credentials or payloads.
         return _failure(name, "Tool execution failed", "unknown")
 
+    omitted = []
+    outcome_fields = []
+    provider_failure = False
     if call.get("fields") is not None:
+        if isinstance(value, dict):
+            outcome_fields = sorted((_OUTCOME_FIELDS & value.keys()) - set(call["fields"]))
+            code = value.get("statusCode")
+            provider_failure = (
+                value.get("ok") is False or value.get("success") is False
+                or bool(value.get("error") or value.get("errors"))
+                or (type(code) is int and 400 <= code < 600)
+            )
         try:
-            value = _project(value, call["fields"])
+            value, omitted = _project(value, call["fields"])
         except ValueError:
             return _failure(name, "Cannot select fields from this result", "completed")
     # Release oversized intermediate values here instead of retaining all of
@@ -117,11 +155,20 @@ def _invoke(
         encoded.encode("utf-8")
     except (TypeError, ValueError, RecursionError):
         return _failure(name, "Result is not valid JSON", "completed")
-    return {"success": True, "name": name, "result": value, "_size": len(encoded)}
+    response = {"success": True, "name": name, "result": value, "_size": len(encoded)}
+    if omitted:
+        response["omittedPageFields"] = omitted
+    if outcome_fields:
+        response["omittedOutcomeFields"] = outcome_fields
+    if provider_failure:
+        response["providerFailure"] = True
+        response["advice"] = "Inspect the provider outcome. Do not repeat a write."
+    return response
 
 
 def dispatch(
     calls: list[dict], *, policy: ToolPolicy, catalog: dict[str, ToolSpec], batch: bool,
+    catalog_source: Callable | None = None,
 ) -> dict:
     """Validate the entire group before scheduling. Never retry a dispatched operation."""
     if not isinstance(calls, list) or not 1 <= len(calls) <= (MAX_CALLS if batch else 1):
@@ -157,7 +204,7 @@ def dispatch(
         jobs = [
             _EXECUTOR.submit(
                 copy_context().run, _invoke, call, policy, catalog, deadline, batch,
-                limits.max_result_chars,
+                limits.max_result_chars, catalog_source,
             )
             for call in calls
         ]

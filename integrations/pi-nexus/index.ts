@@ -33,18 +33,18 @@ export default function nexus(pi: ExtensionAPI) {
   tool("list_tool_namespaces", "Namespaces", "List visible services and tool counts.", Type.Object({}));
   tool("search_tools", "Search", "Discover tools with optional service, effect and page filters.", Type.Object({
     query: Type.Optional(Type.String()),
-    detail_level: Type.Optional(detail),
+    detail_level: Type.Optional(StringEnum(["name", "summary", "full", "callable"] as const)),
     namespace: Type.Optional(Type.String()),
     tool_class: Type.Optional(StringEnum(["read", "write", "admin", "destructive", "utility"] as const)),
     limit: Type.Optional(Type.Integer({ minimum: 1 })),
     offset: Type.Optional(Type.Integer({ minimum: 0 })),
     compact: Type.Optional(Type.Boolean({ description: "Return short descriptions without signatures" })),
-  }), ["Use compact Nexus search to find unfamiliar tools, then inspect the exact contract with nexus_get_tool."]);
+  }), ['For reads, use detail_level="callable", limit=5 and tool_class="read". Use the signature for explicit reads. Check nexus_get_tool before writes, for classInferred=true or if the contract is unclear.']);
   tool("get_tool", "Get tool", "Inspect arguments, examples, effect and batchRead eligibility.", Type.Object({
     name, detail_level: Type.Optional(detail),
   }));
   tool("invoke_tool", "Invoke", "Call one permitted operation, including authorized writes.", Type.Object(request),
-    ["Check the result and outcome. Verify any uncertain write before retrying."]);
+    ["Check the result, page continuation and outcome. Never repeat an uncertain or completed write, or a timed-out full scan."]);
   tool("batch_read", "Batch read", "Run up to eight independent batchRead=true reads in input order.", Type.Object({
     calls: Type.Array(Type.Object(request, { additionalProperties: false }), { minItems: 1, maxItems: 8 }),
   }), ["Check each batch result, including when the overall success flag is false."]);

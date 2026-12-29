@@ -67,7 +67,7 @@ class Caller:
     mode: str
     options: dict
 
-    def policy(self, base):
+    def policy(self, base, *, catalog=None):
         if self.mode == "observe" or self.options.get("python"):
             return base
         # A named HTTP grant must never lift a server-wide restriction.
@@ -86,7 +86,8 @@ class Caller:
         if not base.is_restricted:
             return permitted
         from .tool_catalog import get_catalog, is_spec_allowed
-        catalog = get_catalog()
+        if catalog is None:
+            catalog = get_catalog()
         return ToolPolicy(name=self.profile, mode="restricted", allowed_tools=frozenset(
             n for n, spec in catalog.items() if spec.alias_of is None and all(
                 is_spec_allowed(spec, catalog=catalog, policy=p, allow_aliases=False)
@@ -163,9 +164,9 @@ def current():
     return (lookup(digest) if digest else None) or REVOKED
 
 
-def policy_for_request(base):
+def policy_for_request(base, *, catalog=None):
     user = current()
-    return user.policy(base) if user else base
+    return user.policy(base, catalog=catalog) if user else base
 
 
 def _matches(fields, args, kwargs, spec):

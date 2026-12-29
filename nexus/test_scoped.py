@@ -11,13 +11,42 @@ import pytest
 pytest.importorskip("pydantic_monty", minversion="1.7")
 pytest.importorskip("fastmcp", minversion="4.2.8")
 
-from . import scoped
+from . import scoped, server
 from .tool_catalog import ToolSpec
 from .tool_policy import ToolPolicy
 
 
 READ = "fixture.get_item"
 OTHER = "fixture.get_status"
+
+
+@pytest.mark.parametrize(("fastmcp", "mcp"), [("4.2.8", "2.3.0"), ("4.2.12", "2.4.1")])
+def test_scoped_registration_requires_verified_stack(monkeypatch, fastmcp, mcp):
+    versions = {
+        "fastmcp": fastmcp, "fastmcp-slim": fastmcp,
+        "mcp": mcp, "mcp-types": mcp,
+        "pydantic-monty": "1.7.0", "pydantic-monty-client": "1.7.0",
+        "pydantic-monty-runtime": "1.7.0",
+    }
+
+    def version(package):
+        if package not in versions:
+            raise server.PackageNotFoundError(package)
+        return versions[package]
+
+    monkeypatch.setattr(server, "version", version)
+    assert server._scoped_available()
+    for package, expected in versions.copy().items():
+        versions[package] = "99.0.0"
+        assert not server._scoped_available(), package
+        del versions[package]
+        assert not server._scoped_available(), package
+        versions[package] = expected
+    versions["mcp"] = versions["mcp-types"] = "2.4.1" if mcp == "2.3.0" else "2.3.0"
+    assert not server._scoped_available()
+    versions["mcp"] = versions["mcp-types"] = mcp
+    monkeypatch.setattr(server, "find_spec", lambda _: None)
+    assert not server._scoped_available()
 
 
 @pytest.fixture
@@ -32,7 +61,7 @@ def host(monkeypatch):
         "fixture.guessed": replace(read, name="fixture.guessed", class_inferred=True),
     }
     monkeypatch.setattr(scoped.tool_catalog, "get_catalog", lambda **_: specs)
-    monkeypatch.setattr(scoped.tool_policy, "get_active_tool_policy", ToolPolicy)
+    monkeypatch.setattr(scoped.tool_policy, "get_active_tool_policy", lambda **kw: ToolPolicy())
     monkeypatch.setenv(
         "NEXUS_BATCH_READ_TOOLS",
         ",".join([READ, OTHER, "fixture.change", "fixture.alias", "fixture.guessed"]),
@@ -62,6 +91,53 @@ def test_read_and_stdio_are_isolated(host, capfd):
     assert "discard this" not in captured.out + captured.err
 
 
+def test_scoped_gateway_exposes_only_selected_call_tool(host, monkeypatch):
+    from fastmcp import Client
+
+    callbacks = []
+    original = scoped._QuietMonty._run_monty
+
+    async def record_callbacks(self, *args, **kwargs):
+        callbacks.append(set(kwargs["external_functions"]))
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(scoped._QuietMonty, "_run_monty", record_callbacks)
+    caller = scoped.access.Caller("fixture", "limited", "enforce", {
+        "allow_tools": [READ], "constraints": {READ: {"value": [42]}},
+    })
+    monkeypatch.setattr(scoped.access, "current", lambda: caller)
+    monkeypatch.setattr(scoped.access.access_log, "event", lambda *a, **kw: None)
+    monkeypatch.setattr(scoped.tool_policy, "get_active_tool_policy", lambda **kw: caller.policy(ToolPolicy()))
+
+    async def check():
+        async with Client(server.mcp) as client:
+            names = {tool.name for tool in await client.list_tools()}
+            assert ("run_scoped" in names) is server._scoped_available()
+            if "run_scoped" not in names:
+                return
+
+            async def submit(code):
+                result = await client.call_tool("run_scoped", {"tools": [READ], "code": code})
+                return json.loads(result.content[0].text)
+
+            for call in ("read_resource('fixture://private')", "get_prompt('fixture', {})"):
+                reply = await submit(f"return await {call}")
+                assert not reply["success"] and reply["calls"] == 0
+            denied = await submit(
+                "try:\n    return await call_tool('fixture.get_item', {'value': 1})\n"
+                "except Exception:\n    return 42"
+            )
+            assert not denied["success"] and denied["decision"] == "deny"
+            assert denied["reason"] == "argument" and "result" not in denied
+            assert not host
+            allowed = await submit("return await call_tool('fixture.get_item', {'value': 42})")
+            assert allowed == {"success": True, "result": {"value": 42}, "calls": 1}
+            assert host == [{"value": 42}]
+            assert callbacks == [{"call_tool"}] * 4
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize("tools", [
     [], [READ] * 2, [READ, "fixture.alias"], [READ, "fixture.change"],
     [READ, "missing"], ["fixture.unknown"], ["fixture.guessed"], [str(i) for i in range(9)],
@@ -78,7 +154,7 @@ def test_unselected_read_cannot_be_used(host):
 
 def test_policy_revocation_after_preflight(host, monkeypatch):
     policies = iter([ToolPolicy(), ToolPolicy(mode="restricted")])
-    monkeypatch.setattr(scoped.tool_policy, "get_active_tool_policy", lambda: next(policies))
+    monkeypatch.setattr(scoped.tool_policy, "get_active_tool_policy", lambda **kw: next(policies))
     assert not run("return await call_tool('fixture.get_item', {})")["success"]
     assert not host
 

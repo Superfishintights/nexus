@@ -1,12 +1,18 @@
 services:
   nexus:
-    image: nexus-http:local
+    image: "${COMPOSE_PROJECT_NAME:-nexus}-http:core"
+    pull_policy: never
     build:
       context: .
-      network: host
+      target: core
+      network: "${NEXUS_BUILD_NETWORK:-default}"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
+      # The build selection wins over obsolete entries in an existing .env.
+      NEXUS_TOOL_PACKAGES: ""
+      nexus_tool_packages: ""
       NEXUS_HTTP_HOST: 0.0.0.0
       NEXUS_HTTP_PORT: "8000"
       NEXUS_HTTP_PATH: /mcp
@@ -25,7 +31,7 @@ services:
       - ./uploads:/work/uploads:ro
       - ./staged-files:/work/staged-files
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${NEXUS_PUBLISH_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()"]
       interval: 30s

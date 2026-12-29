@@ -99,7 +99,9 @@ _CATALOG: Optional[Dict[str, ToolSpec]] = None
 _CATALOG_PROBLEMS: Tuple[CatalogProblem, ...] = ()
 _NAMESPACE_METADATA: Dict[str, NamespaceMetadata] = {}
 _NAMESPACE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-_DISCOVERY_VERBS = ("get", "create", "update", "delete", "set", "head")
+_DOUBLED_VERBS = tuple(
+    f"{verb}_{verb}_" for verb in ("get", "create", "update", "delete", "set", "head")
+)
 _STOPWORDS = {
     "a",
     "all",
@@ -166,13 +168,6 @@ _TOKEN_EXPANSIONS = {
     "watch": {"history", "play", "playback", "activity", "stream", "session"},
     "workflow": {"automation", "node"},
 }
-_SERVICE_ALIASES = {
-    "jira": {"jira", "issue", "ticket"},
-    "n8n": {"n8n", "workflow", "execution", "credential", "project"},
-    "radarr": {"radarr", "movie", "movies"},
-    "sonarr": {"sonarr", "series", "episode", "episodes", "show", "shows"},
-    "tautulli": {"tautulli", "plex", "stream", "streams"},
-}
 _QUERY_INTENTS = (
     ({"current", "watch"}, {"activity", "stream", "session"}, {"recently", "added"}),
     ({"who", "watch"}, {"activity", "stream", "session", "user"}, set()),
@@ -187,29 +182,6 @@ _QUERY_INTENTS = (
     ({"issue", "status"}, {"issue", "status", "transition"}, set()),
     ({"user", "get"}, {"user", "users", "get"}, set()),
 )
-_VERB_TOKENS = {"get", "create", "update", "delete", "set", "add", "retry", "lookup"}
-_READ_INTENT_TOKENS = {"get", "history", "status", "watch", "play", "activity", "queue"}
-_WRITE_VERBS = {"create", "update", "delete", "set", "add"}
-_SPECIFICITY_PENALTIES = {
-    "action": 10,
-    "all": 8,
-    "bulk": 10,
-    "by": 6,
-    "detail": 8,
-    "details": 8,
-    "editor": 10,
-    "folder": 8,
-    "history": 9,
-    "id": 10,
-    "imdb": 12,
-    "schema": 10,
-    "test": 10,
-    "testall": 12,
-    "tmdb": 12,
-    "upload": 10,
-}
-
-
 @dataclass(frozen=True)
 class _FileCacheEntry:
     fingerprint: Tuple[int, int]  # (mtime_ns, size)
@@ -1150,10 +1122,12 @@ def list_catalog_namespaces(
     *,
     policy: Optional[ToolPolicy] = None,
     refresh: bool = False,
+    catalog: Optional[Dict[str, ToolSpec]] = None,
 ) -> List[ToolNamespace]:
     """Return policy-visible canonical namespace summaries sorted by name."""
 
-    catalog = get_catalog(refresh=refresh)
+    if catalog is None:
+        catalog = get_catalog(refresh=refresh)
     counts: Dict[str, int] = {}
     for spec in discoverable_specs(
         catalog.values(),
@@ -1201,19 +1175,13 @@ def _collapse_discovery_duplicate(name: str) -> str:
     if "." not in name:
         return name
     namespace, base = name.split(".", 1)
-    for verb in _DISCOVERY_VERBS:
-        doubled = f"{verb}_{verb}_"
-        if base.startswith(doubled):
-            return f"{namespace}.{base[len(verb) + 1:]}"
+    if base.startswith(_DOUBLED_VERBS):
+        return f"{namespace}.{base.partition('_')[2]}"
     return name
 
 
 def _tokenize_query(value: str) -> List[str]:
     return re.findall(r"[a-z0-9]+", value.lower())
-
-
-def _tokenize_terms(value: str) -> Set[str]:
-    return set(_tokenize_query(value))
 
 
 def _normalize_query_tokens(tokens: Iterable[str]) -> List[str]:
@@ -1243,25 +1211,6 @@ def _expanded_query_weights(query: str) -> Dict[str, float]:
                 weights[token] = max(weights.get(token, 0.0), 0.95)
 
     return weights
-
-
-def _query_services(query: str) -> Set[str]:
-    raw_tokens = set(_tokenize_query(query))
-    normalized_tokens = set(_normalize_query_tokens(raw_tokens))
-    services: Set[str] = set()
-    for namespace, aliases in _SERVICE_ALIASES.items():
-        if raw_tokens & aliases or normalized_tokens & aliases:
-            services.add(namespace)
-    return services
-
-
-def _query_verbs(query: str) -> Set[str]:
-    return {token for token in _normalize_query_tokens(_tokenize_query(query)) if token in _VERB_TOKENS}
-
-
-def _matched_intents(query: str) -> List[Tuple[Set[str], Set[str], Set[str]]]:
-    token_set = set(_normalize_query_tokens(_tokenize_query(query)))
-    return [intent for intent in _QUERY_INTENTS if intent[0].issubset(token_set)]
 
 
 @dataclass(frozen=True)
@@ -1330,14 +1279,10 @@ def search_specs_page(
     if not q:
         matches = sorted(spec_list, key=lambda spec: spec.name)
     else:
-        scored: List[Tuple[int, ToolSpec]] = []
-        for spec in spec_list:
-            score = score_spec(spec, q)
-            if score > 0:
-                scored.append((score, spec))
-
-        scored.sort(key=lambda item: (-item[0], item[1].name))
-        matches = [spec for _, spec in scored]
+        from .discovery_index import index_for
+        indices = (index_for(tuple(spec_list)).ranked(q, _expanded_query_weights(q))
+                   if _tokenize_query(q) else [])
+        matches = [spec_list[i] for i in indices]
 
     return SearchPage(
         specs=tuple(matches[offset:offset + limit]),
@@ -1458,115 +1403,13 @@ def search_catalog(
 
 
 def score_spec(spec: ToolSpec, query: str) -> int:
-    name = spec.name.lower()
-    module = spec.module.lower()
-    description = spec.description.lower()
-    examples = " ".join(spec.examples).lower()
-    raw_tokens = _tokenize_query(query)
-    if not raw_tokens:
+    """Individual relevance before cross-service coverage and mirror grouping."""
+    from .discovery_index import Index
+
+    q = query.strip().lower()
+    if not _tokenize_query(q):
         return 0
-
-    name_terms = _tokenize_terms(name)
-    description_terms = _tokenize_terms(description)
-    example_terms = _tokenize_terms(examples)
-    module_terms = _tokenize_terms(module)
-    normalized_tokens = set(_normalize_query_tokens(raw_tokens))
-    expanded_weights = _expanded_query_weights(query)
-    services = _query_services(query)
-    verbs = _query_verbs(query)
-    intents = _matched_intents(query)
-    namespace = spec.name.split(".", 1)[0] if "." in spec.name else ""
-
-    score = 0
-    if name == query:
-        score += 200
-    elif name.startswith(query):
-        score += 140
-    elif query in name:
-        score += 100
-    elif query in description:
-        score += 80
-    elif query in examples:
-        score += 70
-    elif query in module:
-        score += 60
-
-    if services and namespace in services:
-        score += 120
-    elif services:
-        score -= 20
-
-    matched_tokens = 0
-    for token, weight in expanded_weights.items():
-        token_score = 0.0
-        if token in name_terms:
-            token_score = 42.0 * weight
-        elif token in description_terms:
-            token_score = 24.0 * weight
-        elif token in example_terms:
-            token_score = 16.0 * weight
-        elif token in module_terms:
-            token_score = 12.0 * weight
-        elif token in name:
-            token_score = 8.0 * weight
-        elif token in description:
-            token_score = 6.0 * weight
-        if token_score:
-            matched_tokens += 1
-            score += int(token_score)
-
-    if matched_tokens >= len(normalized_tokens) and len(normalized_tokens) > 1:
-        score += 25
-
-    spec_verbs = name_terms & _VERB_TOKENS
-    if verbs & spec_verbs:
-        score += 22
-    elif verbs & {"get"} and spec_verbs & _WRITE_VERBS:
-        score -= 28
-    elif verbs & _WRITE_VERBS and spec_verbs & {"get"}:
-        score -= 14
-
-    if verbs & {"get"} and normalized_tokens & _READ_INTENT_TOKENS and spec_verbs & _WRITE_VERBS:
-        score -= 12
-
-    for _, boosted_terms, penalty_terms in intents:
-        if name_terms & boosted_terms:
-            score += 28
-        elif description_terms & boosted_terms:
-            score += 18
-
-        if penalty_terms and (name_terms | description_terms) & penalty_terms:
-            score -= 36
-
-    for token, penalty in _SPECIFICITY_PENALTIES.items():
-        if token in name_terms and token not in expanded_weights:
-            score -= penalty
-
-    if _collapse_discovery_duplicate(spec.name) != spec.name:
-        score -= 10
-    if _is_generated_http_description(spec):
-        score -= 8
-    if _has_placeholder_examples(spec):
-        score -= 5
-
-    # Prefer semantic history tools over "recently added" when the query is about watching/playback.
-    if normalized_tokens & {"watch", "play", "history"}:
-        if {"recently", "added"} <= name_terms | description_terms:
-            score -= 30
-        if "history" in name_terms or "history" in description_terms:
-            score += 20
-        if "activity" in name_terms or "activity" in description_terms:
-            score += 14
-
-    return score
-
-
-def _is_generated_http_description(spec: ToolSpec) -> bool:
-    return bool(re.match(r"^(GET|POST|PUT|DELETE|PATCH|HEAD)\s+/", spec.description))
-
-
-def _has_placeholder_examples(spec: ToolSpec) -> bool:
-    return any("(...)" in example for example in spec.examples)
+    return Index((spec,)).scores(q, _expanded_query_weights(q)).get(0, 0)
 
 
 def spec_to_dict(

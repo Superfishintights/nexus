@@ -1,0 +1,216 @@
+{
+  "format": 1,
+  "sources": [
+    {
+      "id": "audiobookshelf_reference",
+      "kind": "document",
+      "pack": "nexus_tools_audiobookshelf",
+      "url": "https://raw.githubusercontent.com/advplyr/audiobookshelf/master/server/routers/ApiRouter.js"
+    },
+    {
+      "id": "bazarr_reference",
+      "kind": "document",
+      "pack": "nexus_tools_bazarr",
+      "url": "https://raw.githubusercontent.com/morpheus65535/bazarr/master/bazarr/api/__init__.py"
+    },
+    {
+      "id": "browserbase_sdk",
+      "kind": "document",
+      "pack": "nexus_tools_web",
+      "url": "https://raw.githubusercontent.com/browserbase/sdk-python/main/src/browserbase/resources/sessions/sessions.py"
+    },
+    {
+      "id": "chaptarr",
+      "kind": "openapi",
+      "pack": "nexus_tools_chaptarr",
+      "url": "https://raw.githubusercontent.com/Chaptarr/chaptarr/master/src/Chaptarr.Api.V1/openapi.json"
+    },
+    {
+      "id": "exa_sdk",
+      "kind": "document",
+      "pack": "nexus_tools_web",
+      "url": "https://raw.githubusercontent.com/exa-labs/exa-py/master/exa_py/api.py"
+    },
+    {
+      "id": "firecrawl_sdk",
+      "kind": "document",
+      "pack": "nexus_tools_web",
+      "url": "https://raw.githubusercontent.com/firecrawl/firecrawl/main/apps/js-sdk/firecrawl/src/v2/client.ts"
+    },
+    {
+      "id": "gocardless",
+      "kind": "openapi",
+      "pack": "nexus_tools_gocardless",
+      "url": "https://bankaccountdata.gocardless.com/api/swagger.json"
+    },
+    {
+      "id": "google_calendar",
+      "kind": "google",
+      "pack": "nexus_tools_google_calendar",
+      "url": "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest"
+    },
+    {
+      "id": "google_docs",
+      "kind": "google",
+      "pack": "nexus_tools_google_docs",
+      "url": "https://www.googleapis.com/discovery/v1/apis/docs/v1/rest"
+    },
+    {
+      "id": "google_drive",
+      "kind": "google",
+      "pack": "nexus_tools_google_drive",
+      "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"
+    },
+    {
+      "id": "google_forms",
+      "kind": "google",
+      "pack": "nexus_tools_google_forms",
+      "url": "https://forms.googleapis.com/$discovery/rest"
+    },
+    {
+      "id": "google_gmail",
+      "kind": "google",
+      "pack": "nexus_tools_google_gmail",
+      "url": "https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest"
+    },
+    {
+      "id": "google_people",
+      "kind": "google",
+      "pack": "nexus_tools_google_people",
+      "url": "https://www.googleapis.com/discovery/v1/apis/people/v1/rest"
+    },
+    {
+      "id": "google_script",
+      "kind": "google",
+      "pack": "nexus_tools_google_script",
+      "url": "https://www.googleapis.com/discovery/v1/apis/script/v1/rest"
+    },
+    {
+      "id": "google_sheets",
+      "kind": "google",
+      "pack": "nexus_tools_google_sheets",
+      "url": "https://www.googleapis.com/discovery/v1/apis/sheets/v4/rest"
+    },
+    {
+      "id": "google_slides",
+      "kind": "google",
+      "pack": "nexus_tools_google_slides",
+      "url": "https://www.googleapis.com/discovery/v1/apis/slides/v1/rest"
+    },
+    {
+      "id": "google_tasks",
+      "kind": "google",
+      "pack": "nexus_tools_google_tasks",
+      "url": "https://www.googleapis.com/discovery/v1/apis/tasks/v1/rest"
+    },
+    {
+      "id": "gramps_reference",
+      "kind": "document",
+      "pack": "nexus_tools_gramps",
+      "url": "https://raw.githubusercontent.com/gramps-project/gramps-web-api/master/gramps_webapi/api/__init__.py"
+    },
+    {
+      "id": "homeassistant_reference",
+      "kind": "document",
+      "pack": "nexus_tools_homeassistant",
+      "url": "https://raw.githubusercontent.com/home-assistant/developers.home-assistant/master/docs/api/rest.md"
+    },
+    {
+      "id": "jira",
+      "kind": "openapi",
+      "pack": "nexus_tools_jira",
+      "url": "https://dac-static.atlassian.com/cloud/jira/platform/swagger.v3.json"
+    },
+    {
+      "id": "karakeep_reference",
+      "kind": "document",
+      "pack": "nexus_tools_karakeep",
+      "url": "https://raw.githubusercontent.com/karakeep-app/karakeep/main/packages/trpc/routers/bookmarks.ts"
+    },
+    {
+      "id": "n8n_reference",
+      "kind": "document",
+      "pack": "nexus_tools_n8n",
+      "url": "https://raw.githubusercontent.com/n8n-io/n8n/master/packages/cli/src/public-api/v1/openapi.yml"
+    },
+    {
+      "id": "nzbget_reference",
+      "kind": "document",
+      "pack": "nexus_tools_nzbget",
+      "url": "https://raw.githubusercontent.com/nzbgetcom/nzbget/develop/daemon/remote/XmlRpc.cpp"
+    },
+    {
+      "id": "portainer_reference",
+      "kind": "document",
+      "pack": "nexus_tools_portainer",
+      "url": "https://raw.githubusercontent.com/portainer/portainer/develop/api/http/server.go"
+    },
+    {
+      "id": "prowlarr",
+      "kind": "openapi",
+      "pack": "nexus_tools_prowlarr",
+      "url": "https://raw.githubusercontent.com/Prowlarr/Prowlarr/master/src/Prowlarr.Api.V1/openapi.json"
+    },
+    {
+      "id": "qbittorrent_reference",
+      "kind": "document",
+      "pack": "nexus_tools_qbittorrent",
+      "url": "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/src/webui/api/torrentscontroller.cpp"
+    },
+    {
+      "id": "radarr",
+      "kind": "openapi",
+      "pack": "nexus_tools_radarr",
+      "url": "https://raw.githubusercontent.com/Radarr/Radarr/master/src/Radarr.Api.V3/openapi.json"
+    },
+    {
+      "id": "sabnzbd_reference",
+      "kind": "document",
+      "pack": "nexus_tools_sabnzbd",
+      "url": "https://raw.githubusercontent.com/sabnzbd/sabnzbd/develop/sabnzbd/api.py"
+    },
+    {
+      "id": "sonarr",
+      "kind": "openapi",
+      "pack": "nexus_tools_sonarr",
+      "url": "https://raw.githubusercontent.com/Sonarr/Sonarr/main/src/Sonarr.Api.V3/openapi.json"
+    },
+    {
+      "id": "starling",
+      "kind": "openapi",
+      "pack": "nexus_tools_starling",
+      "url": "https://api.starlingbank.com/api/openapi.json"
+    },
+    {
+      "id": "tautulli_reference",
+      "kind": "document",
+      "pack": "nexus_tools_tautulli",
+      "url": "https://raw.githubusercontent.com/Tautulli/Tautulli/master/plexpy/api2.py"
+    },
+    {
+      "id": "ticktick_reference",
+      "kind": "document",
+      "pack": "nexus_tools_ticktick",
+      "url": "https://developer.ticktick.com/docs/openapi.md"
+    },
+    {
+      "id": "vaultwarden_reference",
+      "kind": "document",
+      "pack": "nexus_tools_vaultwarden",
+      "url": "https://raw.githubusercontent.com/dani-garcia/vaultwarden/main/src/api/core/mod.rs"
+    },
+    {
+      "id": "vikunja_demo",
+      "kind": "openapi",
+      "pack": "nexus_tools_vikunja",
+      "url": "https://try.vikunja.io/api/v2/openapi.json"
+    },
+    {
+      "id": "waha_routes",
+      "kind": "routes",
+      "pack": "nexus_tools_waha",
+      "url": "https://waha.devlike.pro/swagger/openapi.json"
+    }
+  ],
+  "state": "/run/nexus-state/source-check"
+}

@@ -5,8 +5,8 @@ Use Python 3.11 or newer. The HTTP image uses Python 3.12. Both transports regis
 | Operation | Use |
 | --- | --- |
 | `list_tool_namespaces` | Browse visible services and counts. |
-| `search_tools` | Search by text, namespace or class. Use `compact=true` for short descriptions and page with `nextOffset`. |
-| `get_tool` | Inspect arguments, examples, effect and `batchRead` before calling. |
+| `search_tools` | Search by text, namespace or class. Use `detail_level="callable"` for signatures and batch eligibility, or `compact=true` for a short list. |
+| `get_tool` | Check the full contract before writes, for inferred effects or when the action is unclear. |
 | `access_status` | Check caller, profile and a proposed operation without dispatch. |
 | `invoke_tool` | Call one permitted operation with keyword arguments. This includes writes. |
 | `batch_read` | Run 1 to 8 independent approved reads with up to four workers. Results follow input order. |
@@ -14,13 +14,31 @@ Use Python 3.11 or newer. The HTTP image uses Python 3.12. Both transports regis
 | `run_code` | Run existing Python workflows using `TOOLS`, `load_tool` and `RESULT`. |
 | `list_available_tools` | Legacy stdio listing, also available over HTTP. |
 
-## Examples
+## Find a read
+
+Pass a short description of the task. Add the exact namespace when you know it.
+
+```json
+{"query":"system status","namespace":"sonarr","tool_class":"read","detail_level":"callable","limit":5}
+```
+
+Check the name, effect and signature. An explicit read can go straight to `invoke_tool` when the client permits it. If `classInferred` is true, inspect the full definition and verify the effect. Use only approved `batchRead=true` operations for batching and scoped code. Discovery never grants permission.
+
+The default summary includes the signature and batch eligibility. The callable view omits internal module and loading details. On an older server, check for the actual `batchRead` field before relying on a callable result. An older server can echo an unfamiliar detail level.
+
+To fetch more matches, pass `nextOffset` as `offset` with the same query and filters. Mirrored operations can appear on later pages. An empty query lists names in lexical order. Restart paging if the catalogue or grants change.
+
+## Call and check the result
 
 Use this object as the arguments to `invoke_tool`. The optional `fields` filter selects exact keys from a result object, each row of a list, or rows in a page. Filtering happens after the provider responds.
 
 ```json
 {"name":"sonarr.get_system_status","arguments":{},"fields":["version"]}
 ```
+
+For a page with a `rows` array and a `next` cursor, `fields=["id","next"]` keeps row IDs and the cursor together. Check `omittedPageFields` and `omittedOutcomeFields` before inferring completeness. They identify common omitted keys without returning their values. Inspect the original receipt for unfamiliar formats. A successful gateway call can still carry a provider error. Check `providerFailure` and the returned fields.
+
+After a timeout, the provider might still be working. An unknown outcome does not mean no results. Reconcile a change at its source before deciding what to do next. Never repeat a completed or uncertain write. A Sonarr season search can expand into sequential episode lookups. Limiting the returned results does not bound that scan. Report the incomplete search and check progress before considering a narrower lookup.
 
 Pass this to `batch_read`. A failed permission or shape check rejects the group before dispatch. Individual provider failures can occur after dispatch. Inspect each result, even when the overall success flag is false. A write with an unknown or completed outcome requires verification before any retry.
 
@@ -39,8 +57,8 @@ For `run_scoped`, use a return statement. It accepts a Python subset with up to 
 - The image caches catalog metadata until restart or a pack selection change. Set `NEXUS_CATALOG_IMMUTABLE=0` for editable code. Source installs refresh by default. Authorization remains request-specific.
 - Restricted grants intersect namespaces, tool names and classes. Denials take precedence. Broad grants skip unreviewed inferred effects. Check restricted profiles before rollout. Unrestricted Python remains a trusted owner capability. Keep its credentials private.
 - `NEXUS_BATCH_READ_TOOLS` replaces the reviewed defaults with a comma-separated list. An entry must still have a declared or reviewed read effect and pass caller policy. Use a nonmatching name such as `none` to disable all.
-- Provider reuse requires an approved read and an exact entry in `NEXUS_POOLED_READ_TOOLS`. The image selects six status and schema reads. Other installations start with reuse off. Use `NEXUS_PROVIDER_POOL_SIZE=0` to disable it. Defaults are four processes, 100 requests per worker and 120 idle seconds. Operations with account selectors and writes use isolated processes. Calls over the shared Python snippet channel serialize. Use a batch for independent parallel reads.
-- Install `./nexus[scoped]` for Monty. The stdio print handler depends on a FastMCP implementation detail. The gateway registers the operation only with the tested FastMCP and Monty versions. Retest both transports when upgrading.
+- Provider reuse requires an approved read and an exact entry in `NEXUS_POOLED_READ_TOOLS`. The opt-in full image selects six status and schema reads. Other installations start with reuse off. Use `NEXUS_PROVIDER_POOL_SIZE=0` to disable it. Defaults are four processes, 100 requests per worker and 120 idle seconds. Operations with account selectors and writes use isolated processes. Calls over the shared Python snippet channel serialize. Use a batch for independent parallel reads.
+- Install `./nexus[scoped]` for Monty. The stdio print handler depends on a FastMCP implementation detail. The tested FastMCP and MCP pairs are 4.2.8 with 2.3.0 and 4.2.12 with 2.4.1. The split packages must match and all Monty packages must be 1.7.0. Other combinations omit `run_scoped`. Retest both transports when upgrading.
 - Configure `CHAT_HISTORY_DEFAULT_CONTACT` to enable omitted-contact lookups. Existing Playtomic notifications require `PLAYTOMIC_NTFY_TOPIC`. Optional shortened links require `PADDY_LINKS_PUBLIC_HOST` along with the API URL and key file. Keep these values outside Git.
 
 ## Client access over HTTP
@@ -82,3 +100,10 @@ Call `access_status` without arguments to identify the caller. Supply the intend
 Run `python -m nexus.access_log history --problems --caller monitor` in the gateway environment. The optional local history stores labels, reason codes, durations and outcomes. It omits arguments, Python source, responses and tokens. It retains up to 20,000 events and periodically removes entries older than 14 days. A history failure does not retry or mask a completed action. Review proxy and client logs separately.
 
 Only add `approval_tools` to an enforced profile for operations that need a separate one-use approval. Keep existing broker approval flows. To authorize one exact operation, pass its JSON keyword arguments on stdin to `python -m nexus.access_log grant --caller notifier --profile alerts --operation waha.send_text --ttl 120`. The default lifetime is 120 seconds and the maximum is 600. The database stores a digest. A check can become stale. Dispatch spends the approval atomically before contacting the provider. A failed dispatch can spend it too. Use `python -m nexus.access_log revoke --caller notifier` to clear outstanding grants. Verify any uncertain write before taking further action.
+
+
+## Source maintenance
+
+Use the [operator source checker](source-updates.md) to inspect new and changed operations outside the agent session. It cannot alter the serving catalogue. Review provider changes in a disposable environment before deploying a new image. Keep named credentials, role profiles and any required approval rules intact.
+
+Field projection recognises the named row collections `bookmarks` and `pages` as well as `items`, `records`, `rows` and `results`. Request row fields and any continuation keys together. For example, `fields=["id","nextCursor"]` selects IDs inside a bookmark page and retains its cursor. Requesting the entire collection name explicitly returns whole rows. Inspect any omission or provider failure indicators.

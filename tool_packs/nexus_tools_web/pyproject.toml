@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-tools-web"
+version = "0.1.1"
+description = "Public web research, isolated page retrieval and UK shop listings for Nexus"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["nexus-core>=0.2.0", "websockets>=15"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nexus_tools_web*"]

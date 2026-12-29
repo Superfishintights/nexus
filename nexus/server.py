@@ -112,13 +112,15 @@ def run_code(code: str) -> str:
 
 def _dispatch(calls: list[dict[str, Any]], *, batch: bool) -> str:
     try:
-        policy = get_active_tool_policy()
         catalog = get_catalog(refresh=True)
+        policy = get_active_tool_policy(catalog=catalog)
     except Exception:
         return _json_dumps({
             "success": False, "error": "Gateway unavailable", "outcome": "not_started"
         })
-    return _json_dumps(dispatch(calls, batch=batch, policy=policy, catalog=catalog))
+    return _json_dumps(dispatch(
+        calls, batch=batch, policy=policy, catalog=catalog, catalog_source=get_catalog,
+    ))
 
 
 def invoke_tool(
@@ -128,10 +130,12 @@ def invoke_tool(
 ) -> str:
     """Call one approved tool by name, without writing Python.
 
-    Check get_tool first. Pass keyword arguments as an object. Optional fields
-    select exact keys from an object, each row of a list or rows in a page.
-    This can change data. On failure, check outcome before taking further
-    action. Never repeat a write with an unknown or completed outcome.
+    Use the search signature for explicit reads. Check get_tool before writes
+    and inferred effects. Pass keyword arguments as an object. Optional fields
+    select keys from objects or rows. Include page keys such as next or
+    nextOffset when needed. Check omitted fields and providerFailure.
+    Check outcome after errors. Never repeat an
+    uncertain or completed write, or a timed-out full scan.
     """
     return _dispatch([{
         "name": name, "arguments": arguments if arguments is not None else {}, "fields": fields,
@@ -143,7 +147,7 @@ def batch_read(calls: list[dict[str, Any]]) -> str:
 
     Each call contains name (canonical), optional arguments (object) and
     optional fields (list of keys to keep on each result or row). Only use
-    tools with batchRead=true in get_tool. Example call list:
+    tools with batchRead=true in search or get_tool. Example call list:
     [{"name":"sonarr.get_system_status","fields":["version"]}].
     A rejected group runs no calls. Otherwise inspect each entry in results,
     including when the top-level success flag is false.
@@ -160,27 +164,43 @@ def search_tools(
     offset: int = 0,
     compact: bool = False,
 ) -> str:
-    """Search for relevant tools without loading every definition.
+    """Find tools by task. For reads, try detail_level="callable", limit=5,
+    tool_class="read" and a namespace if known. Use the returned signature
+    for explicit reads. Check get_tool for classInferred=true, writes or
+    unclear effects. Only batch independent batchRead=true reads.
 
     Args:
         query: Free-text search query. Empty means "list tools".
-        detail_level: One of "name", "summary", "full".
+        detail_level: "callable" includes arguments and batchRead in a short
+            result. Also supports "name", "summary" and "full".
         limit: Positive maximum number of tools to return.
         namespace: Exact service name, such as "waha". None searches all services.
         tool_class: Exact class, such as read, write, destructive, admin or utility.
         offset: Nonnegative offset. Use nextOffset to fetch the next page.
-        compact: Return names, classes and short descriptions. Inspect get_tool before use.
+        compact: Omit signatures unless requesting "callable". Use get_tool for more detail.
 
     Returns:
         JSON string containing matching tool metadata.
     """
 
-    policy = get_active_tool_policy()
-    tools = LazyTools(get_catalog(refresh=True), policy=policy)
+    catalog = get_catalog(refresh=True)
+    policy = get_active_tool_policy(catalog=catalog)
+    # An exact grant is an upper bound only. LazyTools still applies all
+    # current denials, class and namespace restrictions, and alias rules.
+    if (policy.is_restricted and not policy.allow_all and policy.allowed_tools
+            and len(policy.allowed_tools) < len(catalog)):
+        catalog = {name: catalog[name] for name in policy.allowed_tools if name in catalog}
+    selected = namespace.strip() if isinstance(namespace, str) else namespace
+    if isinstance(selected, str) and selected:
+        # Duplicate hiding compares names within a namespace. Keep all
+        # classes here, since the collapsed form can have a different class.
+        prefix = selected + "."
+        catalog = {name: spec for name, spec in catalog.items() if name.startswith(prefix)}
+    tools = LazyTools(catalog, policy=policy)
     try:
         page = tools.search_page(
             query, limit=limit, detail_level=detail_level,
-            namespace=namespace.strip() if isinstance(namespace, str) else namespace,
+            namespace=selected,
             tool_class=tool_class, offset=offset, compact=compact,
         )
     except (TypeError, ValueError) as exc:
@@ -210,8 +230,11 @@ def get_tool(name: str, detail_level: str = "full") -> str:
         JSON string with tool metadata or an error if not found.
     """
 
-    policy = get_active_tool_policy()
-    tools = LazyTools(get_catalog(refresh=True), policy=policy)
+    catalog = get_catalog(refresh=True)
+    policy = get_active_tool_policy(catalog=catalog)
+    # Detail resolution uses only this entry. Preserve the loaded-only fallback
+    # and the same alias and policy checks in LazyTools.get_tool.
+    tools = LazyTools({name: catalog[name]} if name in catalog else {}, policy=policy)
     try:
         tool = tools.get_tool(name, detail_level=detail_level)
     except KeyError:
@@ -226,8 +249,9 @@ def get_tool(name: str, detail_level: str = "full") -> str:
 def list_tool_namespaces() -> str:
     """List policy-visible canonical tool namespaces and their tool counts."""
 
-    policy = get_active_tool_policy()
-    namespaces = list_catalog_namespaces(policy=policy, refresh=True)
+    catalog = get_catalog(refresh=True)
+    policy = get_active_tool_policy(catalog=catalog)
+    namespaces = list_catalog_namespaces(policy=policy, catalog=catalog)
     response = {
         "success": True,
         "namespaces": [
@@ -266,7 +290,17 @@ def _scoped_available() -> bool:
     if find_spec("pydantic_monty") is None:
         return False
     try:
-        return version("fastmcp") == "4.2.8" and version("pydantic-monty") == "1.7.0"
+        # MontySandboxProvider has a private hook for the stdio print sink.
+        # Enable only combinations exercised together, including split packages.
+        fastmcp_version, mcp_version = version("fastmcp"), version("mcp")
+        return (
+            (fastmcp_version, mcp_version) in {("4.2.8", "2.3.0"), ("4.2.12", "2.4.1")}
+            and version("fastmcp-slim") == fastmcp_version
+            and version("mcp-types") == mcp_version
+            and all(version(package) == "1.7.0" for package in (
+                "pydantic-monty", "pydantic-monty-client", "pydantic-monty-runtime",
+            ))
+        )
     except PackageNotFoundError:
         return False
 

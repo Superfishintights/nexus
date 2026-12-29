@@ -479,9 +479,10 @@ def test_all_first_party_packs_declare_valid_literal_namespace_metadata(
         )
 
         assert problems == [], package_name
-        assert [entry.name for entry in metadata] == [
-            package_name.removeprefix("nexus_tools_")
-        ]
+        expected = [package_name.removeprefix("nexus_tools_")]
+        if package_name == "nexus_tools_web":
+            expected.append("shopping")
+        assert [entry.name for entry in metadata] == expected
         assert all(
             len(entry.description) <= tool_catalog.MAX_NAMESPACE_DESCRIPTION_LENGTH
             for entry in metadata
@@ -490,9 +491,10 @@ def test_all_first_party_packs_declare_valid_literal_namespace_metadata(
     configure_tool_packages(monkeypatch, package_names)
     namespaces = tool_catalog.list_catalog_namespaces(refresh=True)
 
-    assert {entry.name for entry in namespaces} == {
-        name.removeprefix("nexus_tools_") for name in package_names
-    }
+    expected_names = {name.removeprefix("nexus_tools_") for name in package_names}
+    if "nexus_tools_web" in package_names:
+        expected_names.add("shopping")
+    assert {entry.name for entry in namespaces} == expected_names
     assert all(entry.tool_count > 0 for entry in namespaces)
     assert sum(entry.tool_count for entry in namespaces) == len(
         tool_catalog.discoverable_specs(tool_catalog.get_catalog().values())

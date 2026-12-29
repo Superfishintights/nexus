@@ -13,8 +13,8 @@ from uuid import uuid4
 from nexus.config import get_setting
 from nexus.tool_registry import register_tool
 
-from .client import get_client
-from .errors import StarlingValidationError
+from .client import StarlingClient, get_client
+from .errors import StarlingAuthError, StarlingValidationError
 
 SCHEMA_VERSION = "1.0"
 DEFAULT_LOOKBACK_DAYS = 30
@@ -656,6 +656,7 @@ def get_standing_orders(
 
 @register_tool(
     namespace="starling",
+    tool_class="read",
     description="Query feed items between two timestamps for the configured or supplied account and category.",
     examples=[
         'load_tool("starling.query_feed_items_by_category_between")(start_date="2026-03-01", end_date="2026-03-31")',
@@ -671,8 +672,22 @@ def query_feed_items_by_category_between(
     include_pending: bool = False,
     max_pages: int = DEFAULT_MAX_PAGES,
 ) -> Dict[str, Any]:
-    client = get_client()
+    default_feed_only = False
+    try:
+        client = get_client()
+    except StarlingAuthError:
+        # Never install this credential as the shared client default. This path
+        # only issues GETs for the configured account and its default feed.
+        if account_uid is not None or category_uid is not None or get_setting("STARLING_ACCESS_TOKEN", "STARLING_TOKEN"):
+            raise
+        token = get_setting("STARLING_TOKEN_READ_EDIT")
+        if not token:
+            raise
+        client = StarlingClient(token=token)
+        default_feed_only = True
     context = _resolve_account_context(client, account_uid=account_uid, category_uid=category_uid)
+    if default_feed_only and not context["category_uid"]:
+        raise StarlingValidationError("A default Starling category is required")
     start_value, end_value = _coerce_range(start_date, end_date)
     items = _fetch_feed_items(
         client,

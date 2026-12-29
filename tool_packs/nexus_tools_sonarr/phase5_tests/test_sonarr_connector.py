@@ -24,7 +24,9 @@ from nexus_tools_sonarr.phase5_connector import (  # noqa: E402
 )
 
 CONNECTOR_DIR = PACK_ROOT / "nexus_tools_sonarr" / "phase5_connector"
-CONTEXT = SimpleNamespace(invocation_id="test", deadline_monotonic=time.monotonic() + 60)
+def invocation_context():
+    # A full suite can spend over a minute between collection and invocation.
+    return SimpleNamespace(invocation_id="test", deadline_monotonic=time.monotonic() + 60)
 
 
 class FakeClient:
@@ -181,10 +183,10 @@ def test_worker_load_rejects_tool_identity_and_count_tampering(tmp_path, monkeyp
 
 def test_worker_factory_shape_reuses_one_client_and_preserves_aliases() -> None:
     connector, clients = make_connector()
-    assert connector.invoke("sonarr.lookup_series", {"params": {"term": "Firefly"}}, CONTEXT) == {
+    assert connector.invoke("sonarr.lookup_series", {"params": {"term": "Firefly"}}, invocation_context()) == {
         "method": "GET", "endpoint": "series/lookup"
     }
-    assert connector.invoke("get_series_by_id", {"id": 42}, CONTEXT) == {
+    assert connector.invoke("get_series_by_id", {"id": 42}, invocation_context()) == {
         "method": "GET", "endpoint": "series/42"
     }
     assert connector.resolve_name("lookup_series") == "sonarr.get_series_lookup"
@@ -199,8 +201,8 @@ def test_worker_factory_shape_reuses_one_client_and_preserves_aliases() -> None:
 def test_concurrent_connection_factories_are_isolated() -> None:
     first, first_clients = make_connector("connection.sonarr.one")
     second, second_clients = make_connector("connection.sonarr.two")
-    first.invoke("get_health", {}, CONTEXT)
-    second.invoke("get_health", {}, CONTEXT)
+    first.invoke("get_health", {}, invocation_context())
+    second.invoke("get_health", {}, invocation_context())
     assert first_clients[0] is not second_clients[0]
     assert first_clients[0].api_key == "secret-connection.sonarr.one"
     assert second_clients[0].api_key == "secret-connection.sonarr.two"
@@ -240,9 +242,9 @@ def test_persistent_http_session_is_reused_and_isolated_per_connection() -> None
 
 def test_generated_rest_fixture_parity() -> None:
     connector, clients = make_connector()
-    assert connector.invoke("get_wanted_missing", {"params": {"page": 2}}, CONTEXT)["endpoint"] == "wanted/missing"
-    assert connector.invoke("sonarr.add_series", {"body": {"title": "Firefly"}}, CONTEXT)["endpoint"] == "series"
-    assert connector.invoke("sonarr.run_command", {"body": {"name": "MissingEpisodeSearch"}}, CONTEXT)["endpoint"] == "command"
+    assert connector.invoke("get_wanted_missing", {"params": {"page": 2}}, invocation_context())["endpoint"] == "wanted/missing"
+    assert connector.invoke("sonarr.add_series", {"body": {"title": "Firefly"}}, invocation_context())["endpoint"] == "series"
+    assert connector.invoke("sonarr.run_command", {"body": {"name": "MissingEpisodeSearch"}}, invocation_context())["endpoint"] == "command"
     assert clients[0].calls == [
         ("GET", "wanted/missing", {"page": 2}, None, "/api/v3"),
         ("POST", "series", None, {"title": "Firefly"}, "/api/v3"),
@@ -252,12 +254,12 @@ def test_generated_rest_fixture_parity() -> None:
 
 def test_encoded_paths_and_delete_selection() -> None:
     connector, clients = make_connector()
-    connector.invoke("get_log_file_by_filename", {"filename": "log file?#.txt"}, CONTEXT)
+    connector.invoke("get_log_file_by_filename", {"filename": "log file?#.txt"}, invocation_context())
     assert clients[0].calls[-1][1] == "log/file/log%20file%3F%23.txt"
     for key in ("params", "body"):
-        connector.invoke("delete_episodefile_bulk", {key: {"episodeFileIds": [2]}}, CONTEXT)
+        connector.invoke("delete_episodefile_bulk", {key: {"episodeFileIds": [2]}}, invocation_context())
         assert clients[0].calls[-1] == ("DELETE", "episodefile/bulk", None, {"episodeFileIds": [2]}, "/api/v3")
-    connector.invoke("delete_indexer_bulk", {"body": {"ids": [5]}}, CONTEXT)
+    connector.invoke("delete_indexer_bulk", {"body": {"ids": [5]}}, invocation_context())
     assert clients[0].calls[-1][3] == {"ids": [5]}
 
 
@@ -277,7 +279,7 @@ def test_compact_release_helper_fixture_parity() -> None:
     result = connector.invoke(
         "list_season_releases",
         {"series_title": "Game of Thrones", "season_number": 6, "quality_contains": "1080p", "positive_score_only": True},
-        CONTEXT,
+        invocation_context(),
     )
     assert (result["seriesId"], result["totalReleases"], result["totalFiltered"]) == (220, 3, 1)
     assert result["releases"][0]["sizeHuman"] == "5.00 GiB"
@@ -289,7 +291,7 @@ def test_deadline_json_safety_and_auth_error_redaction() -> None:
         connector.invoke("get_health", {}, SimpleNamespace(deadline_monotonic=time.monotonic() - 1))
     clients[0].responses[("GET", "health")] = {"bad": {1, 2}}
     with pytest.raises(SonarrConnectorError, match="non-JSON-safe"):
-        connector.invoke("get_health", {}, CONTEXT)
+        connector.invoke("get_health", {}, invocation_context())
     secret = "never-emit-this-api-key"
     with pytest.raises(SonarrConnectorError) as exc_info:
         create_connector(configuration(), {"api-key": secret}, client_factory=lambda **_kwargs: (_ for _ in ()).throw(RuntimeError(secret)))

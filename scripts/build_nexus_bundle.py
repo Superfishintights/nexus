@@ -13,6 +13,8 @@ import fnmatch
 import gzip
 import hashlib
 import json
+import re
+import subprocess
 import time
 from pathlib import Path
 from string import Template
@@ -163,15 +165,18 @@ if __name__ == "__main__":
 
 
 def _git_commit(root: Path) -> str:
-    head = root / ".git" / "HEAD"
-    if not head.exists():
+    # Git resolves linked worktrees, detached heads and packed refs correctly.
+    if not (root / ".git").exists():
         return "unknown"
-    ref = head.read_text(encoding="utf-8").strip()
-    if ref.startswith("ref: "):
-        ref_path = root / ".git" / ref[5:]
-        if ref_path.exists():
-            return ref_path.read_text(encoding="utf-8").strip()
-    return ref
+    try:
+        revision = subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return revision if re.fullmatch(r"[0-9a-f]{40,64}", revision) else "unknown"
 
 
 def collect_files(root: Path) -> list[dict[str, str]]:

@@ -9,6 +9,7 @@ from fastmcp.server.auth import AccessToken, TokenVerifier
 
 from nexus import access
 from nexus.env import get_setting
+from nexus.source_monitor import OnUse
 
 
 def _token_digest(token: str) -> bytes:
@@ -30,6 +31,7 @@ class NexusBearerVerifier(TokenVerifier):
 
     def __init__(self, tokens: list[str] | tuple[str, ...]) -> None:
         super().__init__()
+        self._source_monitor = OnUse.configured()
         self._digest_hexes = tuple(
             hashlib.sha256(token.encode("utf-8")).hexdigest()
             for token in tokens
@@ -55,6 +57,8 @@ class NexusBearerVerifier(TokenVerifier):
             return None
         if not matched and access.lookup(digest_hex) is None:
             return None
+        if self._source_monitor is not None:
+            self._source_monitor.notice()
         return AccessToken(
             token="nexus-http-bearer",
             client_id=f"bearer-{digest_hex[:16]}",

@@ -33,7 +33,7 @@ For a separate interactive agent directory, set `PI_CODING_AGENT_DIR` when insta
 
 - `/nexus-mcp-status` lists the advertised operations and reports caller, profile and mode when supported. `/nexus-mcp-reconnect` rereads configuration and reconnects. Use `/reload` to expose newly added operations.
 - `nexus_list_tool_namespaces` lists services. `nexus_list_available_tools` keeps the previous listing convention. Pass `individual=true` for individual names or `false` for the namespace summary.
-- Start with `nexus_search_tools`. Set `compact=true`, filter by `namespace` or `tool_class` and use `nextOffset` as the next `offset`. Inspect the full contract with `nexus_get_tool`.
+- Start with `nexus_search_tools`. For a read, try `detail_level="callable"`, `limit=5`, `tool_class="read"` and a known `namespace`. Check the returned signature. Use `nexus_get_tool` for writes, `classInferred=true`, missing eligibility or unclear effects. Use `compact=true` for shorter listings and pass `nextOffset` as the next `offset`.
 - Use `nexus_invoke_tool` for one permitted operation. Use `nexus_batch_read` for up to eight independent reads with `batchRead=true`. Inspect every result. Use `nexus_run_scoped` for logic over selected approved reads. Existing trusted Python workflows can use `nexus_run_code`.
 - Check `nexus_access_status` with an optional `operation` and `arguments` when advertised. A decision in observation mode records a proposed restriction. A denial ends the attempt. Keep the reason and reference private to the operator. Verify the outcome of an uncertain write before any retry.
 

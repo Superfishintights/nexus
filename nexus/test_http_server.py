@@ -8,14 +8,14 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from importlib.metadata import version
-from importlib.util import find_spec
 from pathlib import Path
 
 import httpx
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
+
+from nexus.server import _scoped_available
 
 
 GATEWAY_TOOL_NAMES = {
@@ -28,11 +28,7 @@ GATEWAY_TOOL_NAMES = {
     "invoke_tool",
     "batch_read",
 }
-if (
-    find_spec("pydantic_monty") is not None
-    and version("fastmcp") == "4.2.8"
-    and version("pydantic-monty") == "1.7.0"
-):
+if _scoped_available():
     GATEWAY_TOOL_NAMES.add("run_scoped")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

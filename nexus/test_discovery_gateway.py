@@ -34,7 +34,7 @@ def gateway(monkeypatch, discovery_catalog):
     monkeypatch.setattr(server, "get_catalog", lambda **kwargs: discovery_catalog)
     monkeypatch.setattr(runner, "get_catalog", lambda **kwargs: discovery_catalog)
     monkeypatch.setattr(tool_registry, "_REGISTRY", {})
-    monkeypatch.setattr(server, "get_active_tool_policy", lambda: policy)
+    monkeypatch.setattr(server, "get_active_tool_policy", lambda **kw: policy)
     monkeypatch.setattr(server, "get_catalog_diagnostics", lambda: {"warnings": []})
     runner.shutdown_persistent_worker()
     yield policy

@@ -355,6 +355,14 @@ def _invoke_tool_with_deadline(
     repo_root = str(Path(__file__).resolve().parent.parent)
     worker_env = os.environ.copy()
     worker_env["PYTHONPATH"] = _worker_pythonpath(repo_root)
+    # These tools always use a fresh worker. Propagate only a reporting label,
+    # never the request, credentials or client-selected tool arguments.
+    if module_name.startswith("nexus_tools_web."):
+        from nexus_tools_web.meter import source
+        worker_env["NEXUS_WEB_SOURCE"] = source()
+        if tool_name == "web.interact" and kwargs.get("mode", args[1] if len(args)>1 else "auto") == "auto":
+            url = kwargs.get("url", args[0] if args else "")
+            access.check("web.read", get_catalog()["web.read"], kwargs={"url": url})
     process = subprocess.Popen(
         [sys.executable, "-m", "nexus.tool_execution_worker"],
         stdin=subprocess.PIPE,

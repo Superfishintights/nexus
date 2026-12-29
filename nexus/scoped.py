@@ -21,7 +21,7 @@ _SANDBOX_SLOTS = threading.BoundedSemaphore(4)
 
 
 class _QuietMonty(MontySandboxProvider):
-    # FastMCP 4.2.8 does not expose the Monty print callback on run().
+    # The supported FastMCP versions do not expose the print callback on run().
     # The default writes to the MCP stdio stream. Retain FastMCP's callback
     # tracking and cancellation, but discard prints on this session only.
     async def _run_monty(self, pydantic_monty, *, code, inputs, external_functions):
@@ -90,14 +90,14 @@ async def run_scoped(code: str, tools: list[str]) -> str:
 
         def preflight():
             catalog = tool_catalog.get_catalog(refresh=True)
-            policy = tool_policy.get_active_tool_policy()
+            policy = tool_policy.get_active_tool_policy(catalog=catalog)
             return {name: _authorize(name, catalog, policy) for name in tools}
 
         def invoke(name, arguments):
             # Recheck inside the worker thread, after both queues. Refuse a
             # changed route even when the new target would also be permitted.
             catalog = tool_catalog.get_catalog()
-            policy = tool_policy.get_active_tool_policy()
+            policy = tool_policy.get_active_tool_policy(catalog=catalog)
             if selected[name] != _authorize(name, catalog, policy):
                 raise PermissionError
             if time.monotonic() >= deadline:
@@ -147,6 +147,8 @@ async def run_scoped(code: str, tools: list[str]) -> str:
                 "max_recursion_depth": 128,
                 "max_suspensions": 128,
             })
+            # Use the provider directly. FastMCP's CodeMode transform also
+            # supplies unselected resource and prompt callbacks as of 4.2.12.
             return await sandbox.run(code, external_functions={"call_tool": call_tool})
 
         selected = {}

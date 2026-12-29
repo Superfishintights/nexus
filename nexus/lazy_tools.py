@@ -111,8 +111,9 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
             return cached
 
         loaded = is_tool_loaded(spec.name)
+        short = detail_level == "callable"
         tool_dict: Dict[str, Any] = spec_to_dict(
-            spec, detail_level=detail_level, loaded=loaded
+            spec, detail_level="summary" if short else detail_level, loaded=loaded
         )
 
         # If already loaded, prefer runtime info (doc/signature/examples) without
@@ -121,7 +122,7 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
             info = get_loaded_tool(spec.name)
             tool_dict["module"] = info.module
             tool_dict["signature"] = info.signature
-            if detail_level == "summary":
+            if detail_level == "summary" or short:
                 tool_dict["description"] = (
                     info.description.splitlines()[0] if info.description else ""
                 )
@@ -129,8 +130,22 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
                 tool_dict["description"] = info.description
                 tool_dict["examples"] = list(info.examples)
 
-        if detail_level == "full":
+        if detail_level in ("full", "summary", "callable"):
             tool_dict["batchRead"] = tool_policy.is_batch_read(spec.name, spec)
+        if short:
+            # Send the actual argument contract, not a reconstructed JSON
+            # schema. A canonical discovery hit can be called directly.
+            tool_dict = {key: tool_dict[key] for key in (
+                "name", "toolClass", "description", "signature", "batchRead",
+            )}
+        if spec.class_inferred and detail_level in ("summary", "callable"):
+            tool_dict["classInferred"] = True
+        if detail_level != "name" and spec.name == "sonarr.list_season_releases":
+            tool_dict["advice"] = (
+                "A season search can trigger sequential episode lookups, especially for anime. "
+                "Result limits do not limit that work. After a timeout, report incomplete coverage "
+                "and check progress before considering a narrower lookup. Do not repeat the scan."
+            )
         self._cache[cache_key] = tool_dict
         return tool_dict
 
@@ -169,7 +184,7 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
         offset: int = 0,
         compact: bool = False,
     ) -> Dict[str, Any]:
-        """Page through tools. Compact hits omit signatures. Use get_tool before calling."""
+        """Use callable for signatures and batch eligibility, compact for names and summaries."""
 
         page = search_specs_page(
             self._catalog.values(),
@@ -181,7 +196,7 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
             policy=self._policy,
             catalog=self._catalog,
         )
-        if compact:
+        if compact and detail_level != "callable":
             hits = []
             for spec in page.specs:
                 text = spec.description.partition("\n")[0]
@@ -199,7 +214,7 @@ class LazyTools(Mapping[str, Dict[str, Any]]):
             "query": query,
             "namespace": namespace,
             "toolClass": tool_class,
-            "detailLevel": "compact" if compact else detail_level,
+            "detailLevel": "compact" if compact and detail_level != "callable" else detail_level,
             "totalMatches": page.total_matches,
             "returnedCount": len(page.specs),
             "offset": page.offset,

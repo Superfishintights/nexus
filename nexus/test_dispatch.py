@@ -24,7 +24,7 @@ def gateway(monkeypatch):
     catalog = {spec.name: spec for spec in specs}
     monkeypatch.setattr(server, "get_catalog", lambda *, refresh: catalog)
     monkeypatch.setattr(server, "get_catalog_diagnostics", lambda: {"warnings": []})
-    monkeypatch.setattr(server, "get_active_tool_policy", ToolPolicy)
+    monkeypatch.setattr(server, "get_active_tool_policy", lambda **kw: ToolPolicy())
     monkeypatch.setenv("NEXUS_BATCH_READ_TOOLS", "fixture.get_item,fixture.change_item")
     monkeypatch.setenv("NEXUS_RUN_CODE_TIMEOUT_SECONDS", "5")
     monkeypatch.setenv("NEXUS_RUN_CODE_MAX_RESULT_CHARS", "64000")
@@ -76,7 +76,7 @@ def test_group_count_size_and_json_bounds(gateway):
 
 def test_restricted_denials_are_indistinguishable_from_unknown(gateway, monkeypatch):
     policy = ToolPolicy(mode="restricted", allowed_namespaces=frozenset({"other"}))
-    monkeypatch.setattr(server, "get_active_tool_policy", lambda: policy)
+    monkeypatch.setattr(server, "get_active_tool_policy", lambda **kw: policy)
     for name in ("fixture.lookup", "fixture.get_item", "fixture.change_item", "missing"):
         assert json.loads(server.invoke_tool(name))["error"] == "Unknown tool"
         assert json.loads(server.batch_read([{"name": name}]))["error"] == "Unknown tool"

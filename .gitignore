@@ -28,3 +28,7 @@ staged-files/
 work/
 *.pem
 *.key
+
+# Local pack selection written by the Nexus Compose CLI.
+/compose.override.yaml
+/.nexus-build-*.yaml
